@@ -49,7 +49,7 @@ python -m scripts.run_tests
 python -m scripts.check
 ```
 
-`python -m scripts.check` führt Ruff-Check, Ruff-Format-Check und pytest aus. Die Skripte rufen `uv` im Verzeichnis `backend` auf. Aufruf immer aus dem Repository-Root.
+`python -m scripts.check` führt Ruff-Check, Ruff-Format-Check und pytest aus. Die Skripte rufen `uv` im Verzeichnis `backend` auf. Aufruf immer aus dem Repository-Root. Wenn der Python-Befehl `python3` heißt, bleiben die Argumente dieselben.
 
 ## Struktur
 
