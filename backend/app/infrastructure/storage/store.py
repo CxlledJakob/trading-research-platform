@@ -1,0 +1,92 @@
+"""Open the local storage root.
+
+The SQLite database is ``platform.sqlite`` in the given directory. OHLCV
+files are under ``market/``. Callers pass the directory; this module does
+not guess a repository path.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+from collections.abc import Sequence
+from datetime import datetime
+from pathlib import Path
+
+from app.domain.ids import AssetId
+from app.domain.market_data.bar import Adjustment, Bar, Timeframe
+from app.infrastructure.storage.assets import SqliteAssetRepository
+from app.infrastructure.storage.bars import ParquetBarStore
+from app.infrastructure.storage.database import connect, initialize
+from app.infrastructure.storage.errors import StorageError
+from app.infrastructure.storage.mappings import SqliteSymbolMappingRepository
+
+
+class Storage:
+    """Asset repository, symbol-mapping repository, and bar store."""
+
+    def __init__(self, root: Path, connection: sqlite3.Connection) -> None:
+        self.root = Path(root)
+        self.assets = SqliteAssetRepository(connection)
+        self.mappings = SqliteSymbolMappingRepository(connection)
+        self.bars = ParquetBarStore(self.root / "market")
+        self._connection: sqlite3.Connection | None = connection
+
+    def close(self) -> None:
+        if self._connection is not None:
+            self._connection.close()
+            self._connection = None
+
+    def __enter__(self) -> Storage:
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self.close()
+
+    def write_bars(self, bars: Sequence[Bar]) -> None:
+        """Store bars after checking that their asset exists and matches.
+
+        Currency mismatches stay a domain error. A missing asset or a mixed
+        series is a storage error. Nothing is written when the check fails.
+        """
+        if not bars:
+            raise StorageError("bars must not be empty")
+        asset_ids = {bar.asset_id for bar in bars}
+        if len(asset_ids) != 1:
+            raise StorageError("bars must belong to one series")
+        asset = self.assets.get(bars[0].asset_id)
+        if asset is None:
+            raise StorageError("asset does not exist")
+        for bar in bars:
+            bar.matches_asset(asset)
+        self.bars.write(bars)
+
+    def read_bars(
+        self,
+        asset_id: AssetId,
+        timeframe: Timeframe,
+        adjustment: Adjustment,
+        *,
+        start: datetime | None = None,
+        end: datetime | None = None,
+    ) -> tuple[Bar, ...]:
+        return self.bars.read(
+            asset_id,
+            timeframe,
+            adjustment,
+            start=start,
+            end=end,
+        )
+
+
+def open_storage(root: Path) -> Storage:
+    """Create the data directory and open SQLite plus the Parquet root."""
+    directory = Path(root)
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / "market").mkdir(exist_ok=True)
+    connection = connect(directory / "platform.sqlite")
+    try:
+        initialize(connection)
+    except Exception:
+        connection.close()
+        raise
+    return Storage(directory, connection)

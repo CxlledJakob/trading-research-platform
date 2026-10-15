@@ -10,5 +10,7 @@ build/
 
 data/market/**
 data/exports/**
+data/*.sqlite
+data/*.sqlite-*
 !data/market/.gitkeep
 !data/exports/.gitkeep

@@ -1,0 +1,233 @@
+"""Tests for SQLite master data and Parquet bar series."""
+
+import sqlite3
+from datetime import datetime, timedelta, timezone
+
+import pytest
+
+from app.domain.assets.asset import Asset, AssetType
+from app.domain.assets.mapping import SymbolMapping
+from app.domain.ids import AssetId
+from app.domain.market_data.bar import Adjustment, Bar, Timeframe
+from app.domain.money import Currency, Money
+from app.domain.quantity import Quantity
+from app.infrastructure.storage import StorageError, open_storage
+
+
+def _asset(symbol: str = "AAPL", currency: str = "USD") -> Asset:
+    return Asset(
+        asset_id=AssetId.parse(f"asset-{symbol.lower()}"),
+        symbol=symbol,
+        name=symbol,
+        asset_type=AssetType.STOCK,
+        currency=Currency.parse(currency),
+        isin="US0378331005" if symbol == "AAPL" else None,
+        country="US",
+        exchange="XNAS",
+    )
+
+
+def _bar(
+    asset: Asset,
+    day: int,
+    *,
+    timeframe: Timeframe = Timeframe.DAILY,
+    adjustment: Adjustment = Adjustment.RAW,
+    source: str = "synthetic",
+    currency: str | None = None,
+) -> Bar:
+    code = currency if currency is not None else asset.currency.code
+    return Bar(
+        asset_id=asset.asset_id,
+        timeframe=timeframe,
+        timestamp=datetime(2024, 1, day, 22, 0, tzinfo=timezone(timedelta(hours=2))),
+        open=Money.of("100.50", code),
+        high=Money.of("110", code),
+        low=Money.of("90.25", code),
+        close=Money.of("105", code),
+        volume=Quantity.of("0.125"),
+        adjustment=adjustment,
+        source=source,
+    )
+
+
+def test_asset_roundtrip_keeps_the_identity(tmp_path) -> None:
+    asset = _asset()
+    with open_storage(tmp_path) as storage:
+        storage.assets.insert(asset)
+        stored = storage.assets.get(asset.asset_id)
+        renamed = Asset(
+            asset_id=asset.asset_id,
+            symbol=asset.symbol,
+            name="Apple Inc.",
+            asset_type=asset.asset_type,
+            currency=asset.currency,
+            active=False,
+            isin=asset.isin,
+            country=asset.country,
+            exchange=asset.exchange,
+        )
+        storage.assets.update(renamed)
+
+        assert stored == asset
+        assert storage.assets.get(asset.asset_id) == renamed
+        assert storage.assets.get_by_symbol("AAPL") == renamed
+
+
+def test_duplicate_symbol_and_missing_update_are_rejected(tmp_path) -> None:
+    original = _asset()
+    other = Asset(
+        asset_id=AssetId.parse("asset-msft"),
+        symbol="MSFT",
+        name="Microsoft",
+        asset_type=AssetType.STOCK,
+        currency=Currency.parse("USD"),
+    )
+    with open_storage(tmp_path) as storage:
+        storage.assets.insert(original)
+        storage.assets.insert(other)
+        with pytest.raises(StorageError, match="symbol already exists"):
+            storage.assets.insert(
+                Asset(
+                    asset_id=AssetId.parse("asset-aapl-2"),
+                    symbol="AAPL",
+                    name="Other",
+                    asset_type=AssetType.STOCK,
+                    currency=Currency.parse("USD"),
+                )
+            )
+        with pytest.raises(StorageError, match="does not exist"):
+            storage.assets.update(
+                Asset(
+                    asset_id=AssetId.parse("asset-missing"),
+                    symbol="MISSING",
+                    name="Missing",
+                    asset_type=AssetType.ETF,
+                    currency=Currency.parse("EUR"),
+                )
+            )
+
+
+def test_symbol_mapping_is_stored_apart_from_the_asset(tmp_path) -> None:
+    asset = _asset("SIE", "EUR")
+    first = SymbolMapping(
+        asset_id=asset.asset_id,
+        provider="yfinance",
+        provider_symbol="SIE.DE",
+        timeframe=Timeframe.DAILY,
+        priority=2,
+    )
+    second = SymbolMapping(
+        asset_id=asset.asset_id,
+        provider="twelvedata",
+        provider_symbol="SIE",
+        timeframe=Timeframe.H4,
+        priority=1,
+        market="XETR",
+    )
+    with open_storage(tmp_path) as storage:
+        with pytest.raises(StorageError, match="asset does not exist"):
+            storage.mappings.insert(first)
+        storage.assets.insert(asset)
+        storage.mappings.insert(second)
+        storage.mappings.insert(first)
+        with pytest.raises(StorageError, match="already exists"):
+            storage.mappings.insert(first)
+
+        stored = storage.mappings.list_for_asset(asset.asset_id)
+
+    assert stored == (second, first)
+    assert stored[0].provider_symbol == "SIE"
+    assert stored[1].provider_symbol == "SIE.DE"
+
+
+def test_bars_roundtrip_in_utc_and_reject_conflicts(tmp_path) -> None:
+    asset = _asset()
+    later = _bar(asset, 3, source="synthetic-b")
+    earlier = _bar(asset, 2, source="synthetic-a")
+    with open_storage(tmp_path) as storage:
+        storage.assets.insert(asset)
+        storage.write_bars((later, earlier))
+        stored = storage.read_bars(asset.asset_id, Timeframe.DAILY, Adjustment.RAW)
+        with pytest.raises(StorageError, match="already exists"):
+            storage.write_bars((_bar(asset, 2),))
+        after_conflict = storage.read_bars(
+            asset.asset_id, Timeframe.DAILY, Adjustment.RAW
+        )
+        storage.write_bars((_bar(asset, 4),))
+
+        assert stored == (earlier, later)
+        assert stored[0].timestamp == datetime(2024, 1, 2, 20, 0, tzinfo=timezone.utc)
+        assert stored[0].open == Money.of("100.50", "USD")
+        assert stored[0].volume == Quantity.of("0.125")
+        assert stored[0].source == "synthetic-a"
+        assert after_conflict == stored
+        assert (
+            len(storage.read_bars(asset.asset_id, Timeframe.DAILY, Adjustment.RAW)) == 3
+        )
+
+
+def test_read_range_and_separate_series(tmp_path) -> None:
+    asset = _asset()
+    daily = _bar(asset, 2)
+    intraday = _bar(asset, 2, timeframe=Timeframe.H4, adjustment=Adjustment.SPLIT)
+    with open_storage(tmp_path) as storage:
+        storage.assets.insert(asset)
+        storage.write_bars((daily,))
+        storage.write_bars((intraday,))
+        selected = storage.read_bars(
+            asset.asset_id,
+            Timeframe.DAILY,
+            Adjustment.RAW,
+            start=datetime(2024, 1, 2, 20, 0, tzinfo=timezone.utc),
+            end=datetime(2024, 1, 2, 20, 0, tzinfo=timezone.utc),
+        )
+        empty = storage.read_bars(
+            asset.asset_id,
+            Timeframe.DAILY,
+            Adjustment.RAW,
+            start=datetime(2024, 2, 1, tzinfo=timezone.utc),
+        )
+
+    assert selected == (daily,)
+    assert empty == ()
+    assert intraday.adjustment is Adjustment.SPLIT
+
+
+def test_unknown_asset_and_wrong_currency_write_nothing(tmp_path) -> None:
+    asset = _asset("SIE", "EUR")
+    with open_storage(tmp_path) as storage:
+        with pytest.raises(StorageError, match="asset does not exist"):
+            storage.write_bars((_bar(asset, 2),))
+        storage.assets.insert(asset)
+        with pytest.raises(ValueError, match="asset currency"):
+            storage.write_bars((_bar(asset, 2, currency="USD"),))
+        assert storage.read_bars(asset.asset_id, Timeframe.DAILY, Adjustment.RAW) == ()
+
+    assert list((tmp_path / "market").rglob("*.parquet")) == []
+
+
+def test_asset_id_with_a_colon_is_not_a_directory_name(tmp_path) -> None:
+    asset = Asset(
+        asset_id=AssetId.parse("asset:sie"),
+        symbol="SIE",
+        name="Siemens",
+        asset_type=AssetType.STOCK,
+        currency=Currency.parse("EUR"),
+    )
+    with open_storage(tmp_path) as storage:
+        storage.assets.insert(asset)
+        with pytest.raises(StorageError, match="directory name"):
+            storage.write_bars((_bar(asset, 2, currency="EUR"),))
+
+
+def test_unsupported_database_version_is_rejected(tmp_path) -> None:
+    with open_storage(tmp_path) as storage:
+        storage.close()
+    connection = sqlite3.connect(tmp_path / "platform.sqlite")
+    connection.execute("PRAGMA user_version = 2")
+    connection.commit()
+    connection.close()
+
+    with pytest.raises(StorageError, match="unsupported database version"):
+        open_storage(tmp_path)
