@@ -1,7 +1,7 @@
 # Trading Research Platform
 
 Lokale Entwicklungsbasis für eine professionelle Trading-Research-Plattform.
-Dieses Repository steht auf WP0 bis WP5: Baseline, Provider-Nachweis, Core Domain, Speicher, Provider-Adapter und Data-Update-Manager.
+Dieses Repository steht auf WP0 bis WP6: Baseline, Provider-Nachweis, Core Domain, Speicher, Provider-Adapter, Data-Update-Manager und Analysis Engine.
 
 Zielplattform von V1 ist Windows, ein einzelner Nutzer, lokal. Die Befehle unten sind dieselben unter Windows, macOS und Linux.
 
@@ -65,6 +65,10 @@ Die Adapter liegen unter `backend/app/infrastructure/providers/`. Aktien, ETFs u
 
 `python -m scripts.run_data_update` lädt für jedes aktive Asset Daily und 4H nach. Eine leere Serie wird vollständig geholt. Eine vorhandene Serie wird ab dem letzten gespeicherten Bar nachgezogen; dieser Bar wird ersetzt, ältere Bars bleiben. Der Provider einer gespeicherten Serie wird nicht gewechselt. Fehler eines Assets halten die übrigen Updates nicht auf. Quelle, Adjustment und Updatezeit stehen in `series_updates`. Der Lauf respektiert die freien Abrufabstände und schreibt nach `data/`.
 
+## WP6 Analysis Engine
+
+`analyze` berechnet für eine Bar-Serie SMA 50, SMA 100, SMA 200, RSI 14 nach Wilder und MACD 12/26/9. Ein Wert benutzt nur den aktuellen Bar und ältere Bars. Solange die Periode nicht voll ist, bleibt der Wert leer. Der Trend ist aufwärts, wenn SMA 50 über SMA 200 liegt, abwärts wenn darunter, und seitwärts wenn beide gleich sind. Ob der Schlusskurs über oder unter SMA 200 liegt, ist ein eigenes Merkmal. Conditions vergleichen zwei Serien oder eine Serie mit einer Schwelle und erzeugen Signale. Ein Signal ist kein Auftrag.
+
 ## Qualitätsprüfung
 
 Im Repository-Root:
@@ -96,4 +100,4 @@ Die verbindlichen Dokumente der Version 2.0 liegen unter `docs/source/`.
 
 ## Umfang von WP0
 
-WP0 liefert die Werkzeugkette, die Ordnerstruktur, Logging, die lokale Konfiguration und einen Smoke-Test. Die Core-Domain-Typen aus WP2 liegen unter `backend/app/domain/`. SQLite und Parquet aus WP3 liegen unter `backend/app/infrastructure/storage/`. Die Provider-Adapter aus WP4 liegen unter `backend/app/infrastructure/providers/`. Der Data-Update-Manager aus WP5 liegt unter `backend/app/application/data_update.py`. FastAPI-Endpunkte und die React-Anwendung folgen in den späteren Workpackages.
+WP0 liefert die Werkzeugkette, die Ordnerstruktur, Logging, die lokale Konfiguration und einen Smoke-Test. Die Core-Domain-Typen aus WP2 liegen unter `backend/app/domain/`. SQLite und Parquet aus WP3 liegen unter `backend/app/infrastructure/storage/`. Die Provider-Adapter aus WP4 liegen unter `backend/app/infrastructure/providers/`. Der Data-Update-Manager aus WP5 liegt unter `backend/app/application/data_update.py`. Die Analysis Engine aus WP6 liegt unter `backend/app/domain/analysis/`. FastAPI-Endpunkte und die React-Anwendung folgen in den späteren Workpackages.
