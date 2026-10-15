@@ -11,7 +11,7 @@ import enum
 from dataclasses import dataclass
 from datetime import datetime
 
-from app.domain.assets.asset import Asset
+from app.domain.assets.asset import Asset, AssetType
 from app.domain.ids import AssetId
 from app.domain.market_data.time import to_utc
 from app.domain.money import Money
@@ -33,7 +33,7 @@ class Timeframe(enum.StrEnum):
 
 
 class Adjustment(enum.StrEnum):
-    """Stored adjustment status of a bar. V1 does not pick a canonical one."""
+    """Stored adjustment status of a bar."""
 
     RAW = "raw"
     SPLIT = "split"
@@ -45,6 +45,17 @@ class Adjustment(enum.StrEnum):
             return cls(value)
         except ValueError as exc:
             raise ValueError("adjustment must be raw, split, or other") from exc
+
+
+def series_adjustment(asset_type: AssetType) -> Adjustment:
+    """Return the adjustment V1 stores for an instrument.
+
+    Stocks, ETFs, and indexes are split-adjusted. Dividends stay in the
+    price. Crypto has no splits, so that series stays raw.
+    """
+    if asset_type is AssetType.CRYPTO:
+        return Adjustment.RAW
+    return Adjustment.SPLIT
 
 
 @dataclass(frozen=True, slots=True)

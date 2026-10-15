@@ -77,6 +77,32 @@ class ParquetBarStore:
         combined = tuple(sorted((*existing, *bars), key=lambda bar: bar.timestamp))
         _atomic_write(path, combined)
 
+    def upsert(self, bars: Sequence[Bar]) -> None:
+        """Insert bars and replace a stored bar that has the same timestamp.
+
+        Older bars that are absent from ``bars`` stay in the file. A rejected
+        batch leaves the existing file unchanged.
+        """
+        if not bars:
+            raise StorageError("bars must not be empty")
+        sample = bars[0]
+        _require_one_series(bars, sample)
+        path = _series_path(
+            self._root, sample.asset_id, sample.timeframe, sample.adjustment
+        )
+        existing = self._read_path(
+            path, sample.asset_id, sample.timeframe, sample.adjustment
+        )
+        if existing and existing[0].open.currency != sample.open.currency:
+            raise StorageError("bar currency differs from the stored series")
+        if any(bar.source != sample.source for bar in existing):
+            raise StorageError("bar source differs from the stored series")
+        merged = {bar.timestamp: bar for bar in existing}
+        for bar in bars:
+            merged[bar.timestamp] = bar
+        combined = tuple(sorted(merged.values(), key=lambda bar: bar.timestamp))
+        _atomic_write(path, combined)
+
     def read(
         self,
         asset_id: AssetId,

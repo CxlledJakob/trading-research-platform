@@ -12,6 +12,7 @@ from app.domain.market_data.bar import Adjustment, Bar, Timeframe
 from app.domain.money import Currency, Money
 from app.domain.quantity import Quantity
 from app.infrastructure.storage import StorageError, open_storage
+from app.infrastructure.storage.schema import SCHEMA_SQL
 
 
 def _asset(symbol: str = "AAPL", currency: str = "USD") -> Asset:
@@ -221,11 +222,66 @@ def test_asset_id_with_a_colon_is_not_a_directory_name(tmp_path) -> None:
             storage.write_bars((_bar(asset, 2, currency="EUR"),))
 
 
+def test_upsert_refreshes_the_latest_bar_and_keeps_older_bars(tmp_path) -> None:
+    asset = _asset()
+    first = _bar(asset, 2)
+    second = _bar(asset, 3)
+    refreshed = Bar(
+        asset_id=second.asset_id,
+        timeframe=second.timeframe,
+        timestamp=second.timestamp,
+        open=second.open,
+        high=second.high,
+        low=second.low,
+        close=Money.of("108", "USD"),
+        volume=second.volume,
+        adjustment=second.adjustment,
+        source=second.source,
+    )
+    added = _bar(asset, 4)
+    with open_storage(tmp_path) as storage:
+        storage.assets.insert(asset)
+        storage.write_bars((first, second))
+        storage.upsert_bars((refreshed, added))
+        stored = storage.read_bars(asset.asset_id, Timeframe.DAILY, Adjustment.RAW)
+        with pytest.raises(StorageError, match="source"):
+            storage.upsert_bars((_bar(asset, 4, source="alpaca"),))
+        after_reject = storage.read_bars(
+            asset.asset_id, Timeframe.DAILY, Adjustment.RAW
+        )
+
+    assert stored[0] == first
+    assert stored[1].close == Money.of("108", "USD")
+    assert stored[2] == added
+    assert after_reject == stored
+
+
+def test_version_1_database_gains_the_update_log(tmp_path) -> None:
+    path = tmp_path / "platform.sqlite"
+    connection = sqlite3.connect(path)
+    connection.executescript(SCHEMA_SQL)
+    connection.execute("PRAGMA user_version = 1")
+    connection.commit()
+    connection.close()
+
+    with open_storage(tmp_path):
+        pass
+    connection = sqlite3.connect(path)
+    version = connection.execute("PRAGMA user_version").fetchone()[0]
+    table = connection.execute(
+        "SELECT name FROM sqlite_master WHERE name = 'series_updates'"
+    ).fetchone()
+    connection.close()
+
+    assert version == 2
+    assert table is not None
+
+
 def test_unsupported_database_version_is_rejected(tmp_path) -> None:
     with open_storage(tmp_path) as storage:
         storage.close()
     connection = sqlite3.connect(tmp_path / "platform.sqlite")
-    connection.execute("PRAGMA user_version = 2")
+    connection.execute("PRAGMA user_version = 99")
     connection.commit()
     connection.close()
 

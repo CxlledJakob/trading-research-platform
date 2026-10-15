@@ -6,7 +6,11 @@ import sqlite3
 from pathlib import Path
 
 from app.infrastructure.storage.errors import StorageError
-from app.infrastructure.storage.schema import SCHEMA_SQL, SCHEMA_VERSION
+from app.infrastructure.storage.schema import (
+    SCHEMA_SQL,
+    SCHEMA_VERSION,
+    SERIES_UPDATES_SQL,
+)
 
 
 def connect(path: Path) -> sqlite3.Connection:
@@ -19,16 +23,21 @@ def connect(path: Path) -> sqlite3.Connection:
 
 
 def initialize(connection: sqlite3.Connection) -> None:
-    """Create the schema once.
+    """Create the schema, or add the update log to a version-1 database.
 
-    A database from another schema version is left untouched and rejected.
+    A database from a newer schema version is left untouched and rejected.
     """
     version = connection.execute("PRAGMA user_version").fetchone()[0]
     if version == 0:
-        connection.executescript(
-            SCHEMA_SQL + f"\nPRAGMA user_version = {SCHEMA_VERSION};"
-        )
-        connection.commit()
+        _apply(connection, SCHEMA_SQL + SERIES_UPDATES_SQL)
+        return
+    if version == 1:
+        _apply(connection, SERIES_UPDATES_SQL)
         return
     if version != SCHEMA_VERSION:
         raise StorageError(f"unsupported database version: {version}")
+
+
+def _apply(connection: sqlite3.Connection, sql: str) -> None:
+    connection.executescript(sql + f"\nPRAGMA user_version = {SCHEMA_VERSION};")
+    connection.commit()

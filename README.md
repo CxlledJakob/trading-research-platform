@@ -1,7 +1,7 @@
 # Trading Research Platform
 
 Lokale Entwicklungsbasis für eine professionelle Trading-Research-Plattform.
-Dieses Repository steht auf WP0, dem Provider-Nachweis aus WP1, den Core-Domain-Typen aus WP2 und dem Speicher aus WP3.
+Dieses Repository steht auf WP0 bis WP5: Baseline, Provider-Nachweis, Core Domain, Speicher, Provider-Adapter und Data-Update-Manager.
 
 Zielplattform von V1 ist Windows, ein einzelner Nutzer, lokal. Die Befehle unten sind dieselben unter Windows, macOS und Linux.
 
@@ -57,6 +57,14 @@ Die Typen für Identität, Geld, Menge, Asset, Zeit, Timeframe und Bar liegen un
 
 `open_storage` öffnet ein Datenverzeichnis. Die Stammdaten und die Provider-Symbol-Zuordnung liegen in `platform.sqlite`. OHLCV-Bars liegen als Parquet unter `market/{asset_id}/{timeframe}/{adjustment}.parquet`. Beides bleibt lokal und wird nicht versioniert. Die Starterliste wird hier nicht als Stammdaten eingespielt.
 
+## WP4 Provider-Adapter
+
+Die Adapter liegen unter `backend/app/infrastructure/providers/`. Aktien, ETFs und Indizes werden split-bereinigt gespeichert, der Status ist `split`. Dividenden bleiben im Kurs. Crypto bleibt `raw`, weil es dort keine Splits gibt. Twelve Data nutzt `adjust=splits`, Alpaca-Aktien `adjustment=split` auf dem IEX-Feed. yfinance speichert das split-bereinigte OHLC und ignoriert Adj Close, damit Dividenden im Kurs bleiben. Es liefert nur Daily. CoinGecko liefert keine vollständige OHLCV-Serie und wird abgelehnt. Eine Schwelle für auffällige Kurssprünge ist nicht festgelegt.
+
+## WP5 Data-Update-Manager
+
+`python -m scripts.run_data_update` lädt für jedes aktive Asset Daily und 4H nach. Eine leere Serie wird vollständig geholt. Eine vorhandene Serie wird ab dem letzten gespeicherten Bar nachgezogen; dieser Bar wird ersetzt, ältere Bars bleiben. Der Provider einer gespeicherten Serie wird nicht gewechselt. Fehler eines Assets halten die übrigen Updates nicht auf. Quelle, Adjustment und Updatezeit stehen in `series_updates`. Der Lauf respektiert die freien Abrufabstände und schreibt nach `data/`.
+
 ## Qualitätsprüfung
 
 Im Repository-Root:
@@ -88,4 +96,4 @@ Die verbindlichen Dokumente der Version 2.0 liegen unter `docs/source/`.
 
 ## Umfang von WP0
 
-WP0 liefert die Werkzeugkette, die Ordnerstruktur, Logging, die lokale Konfiguration und einen Smoke-Test. Die Core-Domain-Typen aus WP2 liegen unter `backend/app/domain/`. SQLite und Parquet aus WP3 liegen unter `backend/app/infrastructure/storage/`. Provider-Adapter, FastAPI-Endpunkte und die React-Anwendung folgen in den späteren Workpackages.
+WP0 liefert die Werkzeugkette, die Ordnerstruktur, Logging, die lokale Konfiguration und einen Smoke-Test. Die Core-Domain-Typen aus WP2 liegen unter `backend/app/domain/`. SQLite und Parquet aus WP3 liegen unter `backend/app/infrastructure/storage/`. Die Provider-Adapter aus WP4 liegen unter `backend/app/infrastructure/providers/`. Der Data-Update-Manager aus WP5 liegt unter `backend/app/application/data_update.py`. FastAPI-Endpunkte und die React-Anwendung folgen in den späteren Workpackages.

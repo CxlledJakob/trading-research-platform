@@ -1,1 +1,5 @@
-"""Application use cases. Implemented in a later work package."""
+"""Application use cases."""
+
+from app.application.data_update import DataUpdater
+
+__all__ = ["DataUpdater"]

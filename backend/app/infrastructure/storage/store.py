@@ -19,6 +19,7 @@ from app.infrastructure.storage.bars import ParquetBarStore
 from app.infrastructure.storage.database import connect, initialize
 from app.infrastructure.storage.errors import StorageError
 from app.infrastructure.storage.mappings import SqliteSymbolMappingRepository
+from app.infrastructure.storage.updates import SqliteSeriesUpdateRepository
 
 
 class Storage:
@@ -28,6 +29,7 @@ class Storage:
         self.root = Path(root)
         self.assets = SqliteAssetRepository(connection)
         self.mappings = SqliteSymbolMappingRepository(connection)
+        self.updates = SqliteSeriesUpdateRepository(connection)
         self.bars = ParquetBarStore(self.root / "market")
         self._connection: sqlite3.Connection | None = connection
 
@@ -59,6 +61,23 @@ class Storage:
         for bar in bars:
             bar.matches_asset(asset)
         self.bars.write(bars)
+
+    def upsert_bars(self, bars: Sequence[Bar]) -> None:
+        """Replace matching timestamps and keep the rest of the series.
+
+        The same asset, currency, and source checks apply as for ``write_bars``.
+        """
+        if not bars:
+            raise StorageError("bars must not be empty")
+        asset_ids = {bar.asset_id for bar in bars}
+        if len(asset_ids) != 1:
+            raise StorageError("bars must belong to one series")
+        asset = self.assets.get(bars[0].asset_id)
+        if asset is None:
+            raise StorageError("asset does not exist")
+        for bar in bars:
+            bar.matches_asset(asset)
+        self.bars.upsert(bars)
 
     def read_bars(
         self,
