@@ -1,7 +1,7 @@
 # Trading Research Platform
 
 Lokale Entwicklungsbasis für eine professionelle Trading-Research-Plattform.
-Dieses Repository steht auf WP0 bis WP10: Baseline, Provider-Nachweis, Core Domain, Speicher, Provider-Adapter, Data-Update-Manager, Analysis Engine, Execution, Portfolio, Backtest und Strategy API.
+Dieses Repository steht auf WP0 bis WP11: Baseline, Provider-Nachweis, Core Domain, Speicher, Provider-Adapter, Data-Update-Manager, Analysis Engine, Execution, Portfolio, Backtest, Strategy API und Ergebnisse.
 
 Zielplattform von V1 ist Windows, ein einzelner Nutzer, lokal. Die Befehle unten sind dieselben unter Windows, macOS und Linux.
 
@@ -91,6 +91,10 @@ Eine Strategie sieht `StrategyContext`: die Daily-Bars bis zum aktuellen Schluss
 
 `SmaCross` kauft, wenn der Schluss die SMA von unten kreuzt, und verkauft, wenn er sie von oben kreuzt. Eine bestehende Position wird nicht aufgestockt. Nach dem Verkauf kann ein späteres Kreuz wieder kaufen. `ProtectedEntry` kauft einmal und setzt Stop, optionales Ziel und optionalen Trail. Eine Zielmenge verkauft nur diesen Teil.
 
+## WP11 Ergebnisse
+
+`build_report` macht aus einem Backtest die Tages-Equity, den Drawdown und das Trade-Journal. Der Gewinn im Journal ist der Kursunterschied. Die Gebühr eines Fills wird auf die geschlossenen Lots verteilt. Ein Gewinn-Trade hat ein positives Netto. Der Profit-Faktor entfällt, wenn es keinen Verlust-Trade gibt. `write_csvs` schreibt drei Dateien: Zusammenfassung, Journal und Equity. Die Zusammenfassung enthält die Laufdaten, mit denen der Test wiederholt werden kann. Die Läufe werden hier nicht in SQLite gespeichert.
+
 ## Qualitätsprüfung
 
 Im Repository-Root:
@@ -122,4 +126,4 @@ Die verbindlichen Dokumente der Version 2.0 liegen unter `docs/source/`.
 
 ## Umfang von WP0
 
-WP0 liefert die Werkzeugkette, die Ordnerstruktur, Logging, die lokale Konfiguration und einen Smoke-Test. Die Core-Domain-Typen aus WP2 liegen unter `backend/app/domain/`. SQLite und Parquet aus WP3 liegen unter `backend/app/infrastructure/storage/`. Die Provider-Adapter aus WP4 liegen unter `backend/app/infrastructure/providers/`. Der Data-Update-Manager aus WP5 liegt unter `backend/app/application/data_update.py`. Die Analysis Engine aus WP6 liegt unter `backend/app/domain/analysis/`. Orders und Fills aus WP7 liegen unter `backend/app/domain/orders/`, Kosten und Fill-Preise unter `backend/app/domain/execution/`. Das Portfolio aus WP8 liegt unter `backend/app/domain/portfolio/`. Der Backtest aus WP9 liegt unter `backend/app/domain/backtesting/`. Die Strategy API aus WP10 liegt unter `backend/app/domain/strategy/`. FastAPI-Endpunkte und die React-Anwendung folgen in den späteren Workpackages.
+WP0 liefert die Werkzeugkette, die Ordnerstruktur, Logging, die lokale Konfiguration und einen Smoke-Test. Die Core-Domain-Typen aus WP2 liegen unter `backend/app/domain/`. SQLite und Parquet aus WP3 liegen unter `backend/app/infrastructure/storage/`. Die Provider-Adapter aus WP4 liegen unter `backend/app/infrastructure/providers/`. Der Data-Update-Manager aus WP5 liegt unter `backend/app/application/data_update.py`. Die Analysis Engine aus WP6 liegt unter `backend/app/domain/analysis/`. Orders und Fills aus WP7 liegen unter `backend/app/domain/orders/`, Kosten und Fill-Preise unter `backend/app/domain/execution/`. Das Portfolio aus WP8 liegt unter `backend/app/domain/portfolio/`. Der Backtest aus WP9 liegt unter `backend/app/domain/backtesting/`. Die Strategy API aus WP10 liegt unter `backend/app/domain/strategy/`. Die Ergebnisauswertung aus WP11 liegt unter `backend/app/domain/performance/`. FastAPI-Endpunkte und die React-Anwendung folgen in den späteren Workpackages.
