@@ -1,12 +1,29 @@
 # Frontend
 
-Das Vite-Projekt (React, TypeScript) wird in WP13 angelegt.
-WP0 legt nur die Ordnerstruktur an:
+React, TypeScript und Vite. Die Oberfläche enthält Navigation und den API-Client. Fachliche Berechnungen bleiben im Backend.
 
-- `src/app`
-- `src/components`
-- `src/features`
-- `src/services`
-- `src/types`
+## Start
 
-Charts nutzen später TradingView Lightweight Charts. Fachliche Berechnungen bleiben im Backend.
+Im Verzeichnis `frontend`:
+
+```text
+npm install
+npm run dev
+```
+
+Die Seite liegt auf `http://127.0.0.1:5173`. Der Client spricht `http://127.0.0.1:8000` an. `VITE_API_BASE` setzt eine andere API-Adresse.
+
+Die API startet im Verzeichnis `backend`:
+
+```text
+uv run uvicorn app.api.app:create_default_app --factory --host 127.0.0.1 --port 8000
+```
+
+## Prüfung
+
+```text
+npm test
+npm run build
+```
+
+Charts nutzen später TradingView Lightweight Charts.

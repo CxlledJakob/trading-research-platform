@@ -1,7 +1,7 @@
 # Trading Research Platform
 
 Lokale Entwicklungsbasis für eine professionelle Trading-Research-Plattform.
-Dieses Repository steht auf WP0 bis WP12: Baseline, Provider-Nachweis, Core Domain, Speicher, Provider-Adapter, Data-Update-Manager, Analysis Engine, Execution, Portfolio, Backtest, Strategy API, Ergebnisse und FastAPI.
+Dieses Repository steht auf WP0 bis WP13: Baseline, Provider-Nachweis, Core Domain, Speicher, Provider-Adapter, Data-Update-Manager, Analysis Engine, Execution, Portfolio, Backtest, Strategy API, Ergebnisse, FastAPI und React-Shell.
 
 Zielplattform von V1 ist Windows, ein einzelner Nutzer, lokal. Die Befehle unten sind dieselben unter Windows, macOS und Linux.
 
@@ -109,6 +109,19 @@ Danach zeigt `http://127.0.0.1:8000/docs` die Endpunkte. Der Server öffnet `dat
 
 `GET /assets` und `GET /assets/{id}` lesen die Stammdaten. `GET /assets/{id}/bars` und `GET /assets/{id}/analysis` lesen die gespeicherte Serie im Adjustment des Asset-Typs und berechnen SMA, RSI und MACD. `GET /strategies` nennt `sma_cross` und `protected_entry`. `GET /cost-profiles?currency=EUR` nennt die Profile `zero`, `trade_republic` und `ing`. `POST /backtests` führt eine dieser Strategien auf den gespeicherten Daily-Bars aus, legt Lauf, Journal, Equity und Ablehnungen in SQLite ab und schreibt die drei CSVs nach `data/exports/`. `GET /backtests` listet die Läufe, `GET /backtests/{run_id}` liest einen Lauf vollständig. Watchlist, Alerts und Paper Trading folgen in späteren Workpackages. Das Datenupdate bleibt `python -m scripts.run_data_update`.
 
+## WP13 React-Shell
+
+Die Oberfläche liegt unter `frontend/`. Navigation und API-Client sind da. Die acht Seiten Dashboard, Watchlist, Chart, Backtesting, Portfolio, Paper Trading, Alerts und Einstellungen sind erreichbar und zeigen noch ihren späteren Inhalt an. Beschriftungen sind deutsch. Fachliche Berechnungen bleiben im Backend.
+
+Im Verzeichnis `frontend`:
+
+```text
+npm install
+npm run dev
+```
+
+Die Seite liegt auf `http://127.0.0.1:5173` und spricht die API auf `http://127.0.0.1:8000` an. In der Leiste steht, ob die API antwortet. `VITE_API_BASE` setzt eine andere API-Adresse.
+
 ## Qualitätsprüfung
 
 Im Repository-Root:
@@ -120,6 +133,8 @@ python -m scripts.check
 ```
 
 `python -m scripts.check` führt Ruff-Check, Ruff-Format-Check und pytest aus. Die Skripte rufen `uv` im Verzeichnis `backend` auf. Aufruf immer aus dem Repository-Root. Wenn der Python-Befehl `python3` heißt, bleiben die Argumente dieselben.
+
+Im Verzeichnis `frontend` prüfen `npm test` und `npm run build` den API-Client und die TypeScript-Oberfläche.
 
 ## Struktur
 
@@ -140,4 +155,4 @@ Die verbindlichen Dokumente der Version 2.0 liegen unter `docs/source/`.
 
 ## Umfang von WP0
 
-WP0 liefert die Werkzeugkette, die Ordnerstruktur, Logging, die lokale Konfiguration und einen Smoke-Test. Die Core-Domain-Typen aus WP2 liegen unter `backend/app/domain/`. SQLite und Parquet aus WP3 liegen unter `backend/app/infrastructure/storage/`. Die Provider-Adapter aus WP4 liegen unter `backend/app/infrastructure/providers/`. Der Data-Update-Manager aus WP5 liegt unter `backend/app/application/data_update.py`. Die Analysis Engine aus WP6 liegt unter `backend/app/domain/analysis/`. Orders und Fills aus WP7 liegen unter `backend/app/domain/orders/`, Kosten und Fill-Preise unter `backend/app/domain/execution/`. Das Portfolio aus WP8 liegt unter `backend/app/domain/portfolio/`. Der Backtest aus WP9 liegt unter `backend/app/domain/backtesting/`. Die Strategy API aus WP10 liegt unter `backend/app/domain/strategy/`. Die Ergebnisauswertung aus WP11 liegt unter `backend/app/domain/performance/`. Die FastAPI-Use-Cases aus WP12 liegen unter `backend/app/application/` und `backend/app/api/`. Die React-Anwendung folgt im nächsten Workpackage.
+WP0 liefert die Werkzeugkette, die Ordnerstruktur, Logging, die lokale Konfiguration und einen Smoke-Test. Die Core-Domain-Typen aus WP2 liegen unter `backend/app/domain/`. SQLite und Parquet aus WP3 liegen unter `backend/app/infrastructure/storage/`. Die Provider-Adapter aus WP4 liegen unter `backend/app/infrastructure/providers/`. Der Data-Update-Manager aus WP5 liegt unter `backend/app/application/data_update.py`. Die Analysis Engine aus WP6 liegt unter `backend/app/domain/analysis/`. Orders und Fills aus WP7 liegen unter `backend/app/domain/orders/`, Kosten und Fill-Preise unter `backend/app/domain/execution/`. Das Portfolio aus WP8 liegt unter `backend/app/domain/portfolio/`. Der Backtest aus WP9 liegt unter `backend/app/domain/backtesting/`. Die Strategy API aus WP10 liegt unter `backend/app/domain/strategy/`. Die Ergebnisauswertung aus WP11 liegt unter `backend/app/domain/performance/`. Die FastAPI-Use-Cases aus WP12 liegen unter `backend/app/application/` und `backend/app/api/`. Die React-Shell aus WP13 liegt unter `frontend/`. Chart, Watchlist und die Backtest-Seite folgen in den nächsten Workpackages.

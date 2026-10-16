@@ -6,6 +6,7 @@ one machine. Watchlist, alerts, and paper trading are later work packages.
 
 from __future__ import annotations
 
+import asyncio
 import os
 from contextlib import asynccontextmanager
 from datetime import datetime
@@ -14,6 +15,7 @@ from pathlib import Path
 from fastapi import APIRouter, Depends, FastAPI, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 from app.api.dto import (
     AnalysisResponse,
@@ -61,11 +63,7 @@ def create_app(storage: Storage) -> FastAPI:
         allow_headers=["*"],
     )
 
-    @app.middleware("http")
-    async def _one_database_user(request: Request, call_next):
-        with request.app.state.storage.lock:
-            return await call_next(request)
-
+    app.add_middleware(_OneDatabaseUser)
     app.add_exception_handler(NotFound, _not_found)
     app.add_exception_handler(InvalidRequest, _invalid)
     app.include_router(_router())
@@ -155,6 +153,25 @@ def _router() -> APIRouter:
         return run_detail_response(research.get_run(run_id))
 
     return router
+
+
+class _OneDatabaseUser:
+    """Run one HTTP request at a time.
+
+    The storage connection is shared. An asyncio lock keeps the event loop
+    free while a synchronous route uses that connection on a worker thread.
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        self._app = app
+        self._lock = asyncio.Lock()
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self._app(scope, receive, send)
+            return
+        async with self._lock:
+            await self._app(scope, receive, send)
 
 
 def _research(request: Request) -> Research:
