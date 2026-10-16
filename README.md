@@ -1,7 +1,7 @@
 # Trading Research Platform
 
 Lokale Entwicklungsbasis für eine professionelle Trading-Research-Plattform.
-Dieses Repository steht auf WP0 bis WP6: Baseline, Provider-Nachweis, Core Domain, Speicher, Provider-Adapter, Data-Update-Manager und Analysis Engine.
+Dieses Repository steht auf WP0 bis WP7: Baseline, Provider-Nachweis, Core Domain, Speicher, Provider-Adapter, Data-Update-Manager, Analysis Engine und Execution.
 
 Zielplattform von V1 ist Windows, ein einzelner Nutzer, lokal. Die Befehle unten sind dieselben unter Windows, macOS und Linux.
 
@@ -69,6 +69,12 @@ Die Adapter liegen unter `backend/app/infrastructure/providers/`. Aktien, ETFs u
 
 `analyze` berechnet für eine Bar-Serie SMA 50, SMA 100, SMA 200, RSI 14 nach Wilder und MACD 12/26/9. Ein Wert benutzt nur den aktuellen Bar und ältere Bars. Solange die Periode nicht voll ist, bleibt der Wert leer. Der Trend ist aufwärts, wenn SMA 50 über SMA 200 liegt, abwärts wenn darunter, und seitwärts wenn beide gleich sind. Ob der Schlusskurs über oder unter SMA 200 liegt, ist ein eigenes Merkmal. Conditions vergleichen zwei Serien oder eine Serie mit einer Schwelle und erzeugen Signale. Ein Signal ist kein Auftrag.
 
+## WP7 Execution und Kosten
+
+Ein Signal wird nicht selbst gefüllt. Die Strategie erzeugt einen Order-Intent, die Execution macht daraus einen Fill. Einstieg, Ausstieg und Teilausstieg füllen zum nächsten Daily-Open. Stop und Trailing füllen zum Stop-Preis, auch wenn der Bar darüber hinaus eröffnet. Das Ziel füllt zum Zielpreis. Der Schluss am Testende füllt zum Schlusskurs dieses Bars. Spread und Slippage liegen als Anteil auf diesem Preis, vollständig und zu Ungunsten des Traders. Die Gebühr ist `max(Minimum, Fix + Prozent × Orderwert)`. Ab dem Free Threshold ist sie 0; ein Threshold von 0 schaltet das aus. Ein optionales Maximum deckelt die Gebühr.
+
+`trade_republic` setzt 1,00 ohne Prozent, `ing` setzt 4,90 plus 0,25 Prozent und deckelt bei 69,90. Beide nutzen 0,05 Prozent Spread und 0,05 Prozent Slippage als Aufschlag für liquide Namen. Die Beträge sind in der Währung des Assets. Börsenplatzgebühren und Steuern sind nicht enthalten. Welches von zwei Ereignissen in einem Bar zuerst gilt, entscheidet der Backtest.
+
 ## Qualitätsprüfung
 
 Im Repository-Root:
@@ -100,4 +106,4 @@ Die verbindlichen Dokumente der Version 2.0 liegen unter `docs/source/`.
 
 ## Umfang von WP0
 
-WP0 liefert die Werkzeugkette, die Ordnerstruktur, Logging, die lokale Konfiguration und einen Smoke-Test. Die Core-Domain-Typen aus WP2 liegen unter `backend/app/domain/`. SQLite und Parquet aus WP3 liegen unter `backend/app/infrastructure/storage/`. Die Provider-Adapter aus WP4 liegen unter `backend/app/infrastructure/providers/`. Der Data-Update-Manager aus WP5 liegt unter `backend/app/application/data_update.py`. Die Analysis Engine aus WP6 liegt unter `backend/app/domain/analysis/`. FastAPI-Endpunkte und die React-Anwendung folgen in den späteren Workpackages.
+WP0 liefert die Werkzeugkette, die Ordnerstruktur, Logging, die lokale Konfiguration und einen Smoke-Test. Die Core-Domain-Typen aus WP2 liegen unter `backend/app/domain/`. SQLite und Parquet aus WP3 liegen unter `backend/app/infrastructure/storage/`. Die Provider-Adapter aus WP4 liegen unter `backend/app/infrastructure/providers/`. Der Data-Update-Manager aus WP5 liegt unter `backend/app/application/data_update.py`. Die Analysis Engine aus WP6 liegt unter `backend/app/domain/analysis/`. Orders und Fills aus WP7 liegen unter `backend/app/domain/orders/`, Kosten und Fill-Preise unter `backend/app/domain/execution/`. FastAPI-Endpunkte und die React-Anwendung folgen in den späteren Workpackages.
