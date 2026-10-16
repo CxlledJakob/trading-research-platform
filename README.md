@@ -1,7 +1,7 @@
 # Trading Research Platform
 
 Lokale Entwicklungsbasis für eine professionelle Trading-Research-Plattform.
-Dieses Repository steht auf WP0 bis WP7: Baseline, Provider-Nachweis, Core Domain, Speicher, Provider-Adapter, Data-Update-Manager, Analysis Engine und Execution.
+Dieses Repository steht auf WP0 bis WP8: Baseline, Provider-Nachweis, Core Domain, Speicher, Provider-Adapter, Data-Update-Manager, Analysis Engine, Execution und Portfolio.
 
 Zielplattform von V1 ist Windows, ein einzelner Nutzer, lokal. Die Befehle unten sind dieselben unter Windows, macOS und Linux.
 
@@ -75,6 +75,12 @@ Ein Signal wird nicht selbst gefüllt. Die Strategie erzeugt einen Order-Intent,
 
 `trade_republic` setzt 1,00 ohne Prozent, `ing` setzt 4,90 plus 0,25 Prozent und deckelt bei 69,90. Beide nutzen 0,05 Prozent Spread und 0,05 Prozent Slippage als Aufschlag für liquide Namen. Die Beträge sind in der Währung des Assets. Börsenplatzgebühren und Steuern sind nicht enthalten. Welches von zwei Ereignissen in einem Bar zuerst gilt, entscheidet der Backtest.
 
+## WP8 Portfolio
+
+Ein Konto führt Cash, offene Lots und den realisierten Kursgewinn in einer Währung. Jeder Kauf ist ein eigenes Lot. Ein Verkauf schließt das älteste Lot dieses Assets zuerst. Der Gewinn ist Verkaufspreis minus Lot-Preis. Gebühren bleiben im Cash und verändern den Lot-Preis nicht. Ein Verkauf über die offene Menge und ein Kauf ohne Deckung werden abgelehnt.
+
+Die Positionsgröße kennt feste Stückzahl, festen Betrag, Account-Prozent und Risk-Prozent. Mit Compounding ist die Basis die aktuelle Equity, ohne Compounding das Startkapital. Account-Prozent gibt höchstens das vorhandene Cash aus und lässt die Gebühr im Betrag. Risk-Prozent rechnet `Menge = Basis × Prozent / (Einstieg − Stop)` und wird ohne Stop abgelehnt. Eine gemeinsame Equity über mehrere Währungen gibt es in V1 nicht.
+
 ## Qualitätsprüfung
 
 Im Repository-Root:
@@ -106,4 +112,4 @@ Die verbindlichen Dokumente der Version 2.0 liegen unter `docs/source/`.
 
 ## Umfang von WP0
 
-WP0 liefert die Werkzeugkette, die Ordnerstruktur, Logging, die lokale Konfiguration und einen Smoke-Test. Die Core-Domain-Typen aus WP2 liegen unter `backend/app/domain/`. SQLite und Parquet aus WP3 liegen unter `backend/app/infrastructure/storage/`. Die Provider-Adapter aus WP4 liegen unter `backend/app/infrastructure/providers/`. Der Data-Update-Manager aus WP5 liegt unter `backend/app/application/data_update.py`. Die Analysis Engine aus WP6 liegt unter `backend/app/domain/analysis/`. Orders und Fills aus WP7 liegen unter `backend/app/domain/orders/`, Kosten und Fill-Preise unter `backend/app/domain/execution/`. FastAPI-Endpunkte und die React-Anwendung folgen in den späteren Workpackages.
+WP0 liefert die Werkzeugkette, die Ordnerstruktur, Logging, die lokale Konfiguration und einen Smoke-Test. Die Core-Domain-Typen aus WP2 liegen unter `backend/app/domain/`. SQLite und Parquet aus WP3 liegen unter `backend/app/infrastructure/storage/`. Die Provider-Adapter aus WP4 liegen unter `backend/app/infrastructure/providers/`. Der Data-Update-Manager aus WP5 liegt unter `backend/app/application/data_update.py`. Die Analysis Engine aus WP6 liegt unter `backend/app/domain/analysis/`. Orders und Fills aus WP7 liegen unter `backend/app/domain/orders/`, Kosten und Fill-Preise unter `backend/app/domain/execution/`. Das Portfolio aus WP8 liegt unter `backend/app/domain/portfolio/`. FastAPI-Endpunkte und die React-Anwendung folgen in den späteren Workpackages.
