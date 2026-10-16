@@ -1,7 +1,7 @@
 # Trading Research Platform
 
 Lokale Entwicklungsbasis für eine professionelle Trading-Research-Plattform.
-Dieses Repository steht auf WP0 bis WP9: Baseline, Provider-Nachweis, Core Domain, Speicher, Provider-Adapter, Data-Update-Manager, Analysis Engine, Execution, Portfolio und Backtest.
+Dieses Repository steht auf WP0 bis WP10: Baseline, Provider-Nachweis, Core Domain, Speicher, Provider-Adapter, Data-Update-Manager, Analysis Engine, Execution, Portfolio, Backtest und Strategy API.
 
 Zielplattform von V1 ist Windows, ein einzelner Nutzer, lokal. Die Befehle unten sind dieselben unter Windows, macOS und Linux.
 
@@ -85,6 +85,12 @@ Die Positionsgröße kennt feste Stückzahl, festen Betrag, Account-Prozent und 
 
 `run_backtest` geht eine Daily-Serie chronologisch durch. Eine Entscheidung am Schluss wird zum nächsten Daily-Open gefüllt, nicht im selben Bar. Stop und Ziel werden danach innerhalb des Bars geprüft: auf den 4H-Bars, die zu diesem Tag gehören, und sonst auf dem Daily-Hoch und -Tief. Der Lauf speichert `4h`, `daily`, `mixed` oder `none`. Liegen Stop und Ziel im selben Bar, wird der Stop gefüllt, der zu Beginn des Bars aktiv war. Ein Trailing-Stop wird erst nach dem Bar aus dem Daily-Hoch nachgezogen. Ein Gap durch den Stop füllt zum Stop-Preis. Eine offene Position am letzten Tag wird zum Schlusskurs verkauft und als Ende markiert. Die Serie muss einen Provider und einen Adjustment-Status haben.
 
+## WP10 Strategy API
+
+Eine Strategie sieht `StrategyContext`: die Daily-Bars bis zum aktuellen Schluss, das Konto und den aktiven Schutz. Sie gibt eine `Decision` zurück. Der Backtest füllt sie zum nächsten Daily-Open. Periode, Stückzahl, Stop, Ziel und Trail sind Argumente der Strategie.
+
+`SmaCross` kauft, wenn der Schluss die SMA von unten kreuzt, und verkauft, wenn er sie von oben kreuzt. Eine bestehende Position wird nicht aufgestockt. Nach dem Verkauf kann ein späteres Kreuz wieder kaufen. `ProtectedEntry` kauft einmal und setzt Stop, optionales Ziel und optionalen Trail. Eine Zielmenge verkauft nur diesen Teil.
+
 ## Qualitätsprüfung
 
 Im Repository-Root:
@@ -116,4 +122,4 @@ Die verbindlichen Dokumente der Version 2.0 liegen unter `docs/source/`.
 
 ## Umfang von WP0
 
-WP0 liefert die Werkzeugkette, die Ordnerstruktur, Logging, die lokale Konfiguration und einen Smoke-Test. Die Core-Domain-Typen aus WP2 liegen unter `backend/app/domain/`. SQLite und Parquet aus WP3 liegen unter `backend/app/infrastructure/storage/`. Die Provider-Adapter aus WP4 liegen unter `backend/app/infrastructure/providers/`. Der Data-Update-Manager aus WP5 liegt unter `backend/app/application/data_update.py`. Die Analysis Engine aus WP6 liegt unter `backend/app/domain/analysis/`. Orders und Fills aus WP7 liegen unter `backend/app/domain/orders/`, Kosten und Fill-Preise unter `backend/app/domain/execution/`. Das Portfolio aus WP8 liegt unter `backend/app/domain/portfolio/`. Der Backtest aus WP9 liegt unter `backend/app/domain/backtesting/`. FastAPI-Endpunkte und die React-Anwendung folgen in den späteren Workpackages.
+WP0 liefert die Werkzeugkette, die Ordnerstruktur, Logging, die lokale Konfiguration und einen Smoke-Test. Die Core-Domain-Typen aus WP2 liegen unter `backend/app/domain/`. SQLite und Parquet aus WP3 liegen unter `backend/app/infrastructure/storage/`. Die Provider-Adapter aus WP4 liegen unter `backend/app/infrastructure/providers/`. Der Data-Update-Manager aus WP5 liegt unter `backend/app/application/data_update.py`. Die Analysis Engine aus WP6 liegt unter `backend/app/domain/analysis/`. Orders und Fills aus WP7 liegen unter `backend/app/domain/orders/`, Kosten und Fill-Preise unter `backend/app/domain/execution/`. Das Portfolio aus WP8 liegt unter `backend/app/domain/portfolio/`. Der Backtest aus WP9 liegt unter `backend/app/domain/backtesting/`. Die Strategy API aus WP10 liegt unter `backend/app/domain/strategy/`. FastAPI-Endpunkte und die React-Anwendung folgen in den späteren Workpackages.
