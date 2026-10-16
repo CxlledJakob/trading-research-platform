@@ -12,7 +12,7 @@ from app.domain.market_data.bar import Adjustment, Bar, Timeframe
 from app.domain.money import Currency, Money
 from app.domain.quantity import Quantity
 from app.infrastructure.storage import StorageError, open_storage
-from app.infrastructure.storage.schema import SCHEMA_SQL
+from app.infrastructure.storage.schema import SCHEMA_SQL, SERIES_UPDATES_SQL
 
 
 def _asset(symbol: str = "AAPL", currency: str = "USD") -> Asset:
@@ -271,9 +271,34 @@ def test_version_1_database_gains_the_update_log(tmp_path) -> None:
     table = connection.execute(
         "SELECT name FROM sqlite_master WHERE name = 'series_updates'"
     ).fetchone()
+    runs = connection.execute(
+        "SELECT name FROM sqlite_master WHERE name = 'backtest_runs'"
+    ).fetchone()
     connection.close()
 
-    assert version == 2
+    assert version == 3
+    assert table is not None
+    assert runs is not None
+
+
+def test_version_2_database_gains_the_run_tables(tmp_path) -> None:
+    path = tmp_path / "platform.sqlite"
+    connection = sqlite3.connect(path)
+    connection.executescript(SCHEMA_SQL + SERIES_UPDATES_SQL)
+    connection.execute("PRAGMA user_version = 2")
+    connection.commit()
+    connection.close()
+
+    with open_storage(tmp_path):
+        pass
+    connection = sqlite3.connect(path)
+    version = connection.execute("PRAGMA user_version").fetchone()[0]
+    table = connection.execute(
+        "SELECT name FROM sqlite_master WHERE name = 'backtest_runs'"
+    ).fetchone()
+    connection.close()
+
+    assert version == 3
     assert table is not None
 
 

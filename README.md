@@ -1,7 +1,7 @@
 # Trading Research Platform
 
 Lokale Entwicklungsbasis für eine professionelle Trading-Research-Plattform.
-Dieses Repository steht auf WP0 bis WP11: Baseline, Provider-Nachweis, Core Domain, Speicher, Provider-Adapter, Data-Update-Manager, Analysis Engine, Execution, Portfolio, Backtest, Strategy API und Ergebnisse.
+Dieses Repository steht auf WP0 bis WP12: Baseline, Provider-Nachweis, Core Domain, Speicher, Provider-Adapter, Data-Update-Manager, Analysis Engine, Execution, Portfolio, Backtest, Strategy API, Ergebnisse und FastAPI.
 
 Zielplattform von V1 ist Windows, ein einzelner Nutzer, lokal. Die Befehle unten sind dieselben unter Windows, macOS und Linux.
 
@@ -93,7 +93,21 @@ Eine Strategie sieht `StrategyContext`: die Daily-Bars bis zum aktuellen Schluss
 
 ## WP11 Ergebnisse
 
-`build_report` macht aus einem Backtest die Tages-Equity, den Drawdown und das Trade-Journal. Der Gewinn im Journal ist der Kursunterschied. Die Gebühr eines Fills wird auf die geschlossenen Lots verteilt. Ein Gewinn-Trade hat ein positives Netto. Der Profit-Faktor entfällt, wenn es keinen Verlust-Trade gibt. `write_csvs` schreibt drei Dateien: Zusammenfassung, Journal und Equity. Die Zusammenfassung enthält die Laufdaten, mit denen der Test wiederholt werden kann. Die Läufe werden hier nicht in SQLite gespeichert.
+`build_report` macht aus einem Backtest die Tages-Equity, den Drawdown und das Trade-Journal. Der Gewinn im Journal ist der Kursunterschied. Die Gebühr eines Fills wird auf die geschlossenen Lots verteilt. Ein Gewinn-Trade hat ein positives Netto. Der Profit-Faktor entfällt, wenn es keinen Verlust-Trade gibt. `write_csvs` schreibt drei Dateien: Zusammenfassung, Journal und Equity. Die Zusammenfassung enthält die Laufdaten, mit denen der Test wiederholt werden kann. Die Ablage in SQLite macht der Use Case aus WP12, zusätzlich zu diesen Dateien.
+
+## WP12 FastAPI
+
+Die Use Cases liegen unter `backend/app/application/research.py`, die JSON-Grenze unter `backend/app/api/`. Beträge und Sätze sind Strings. Der Server spricht nur den lokalen Rechner an und hat keinen Login.
+
+Im Verzeichnis `backend`:
+
+```text
+uv run uvicorn app.api.app:create_default_app --factory --host 127.0.0.1 --port 8000
+```
+
+Danach zeigt `http://127.0.0.1:8000/docs` die Endpunkte. Der Server öffnet `data/` im Repository. `TRP_DATA_DIR` setzt ein anderes Verzeichnis.
+
+`GET /assets` und `GET /assets/{id}` lesen die Stammdaten. `GET /assets/{id}/bars` und `GET /assets/{id}/analysis` lesen die gespeicherte Serie im Adjustment des Asset-Typs und berechnen SMA, RSI und MACD. `GET /strategies` nennt `sma_cross` und `protected_entry`. `GET /cost-profiles?currency=EUR` nennt die Profile `zero`, `trade_republic` und `ing`. `POST /backtests` führt eine dieser Strategien auf den gespeicherten Daily-Bars aus, legt Lauf, Journal, Equity und Ablehnungen in SQLite ab und schreibt die drei CSVs nach `data/exports/`. `GET /backtests` listet die Läufe, `GET /backtests/{run_id}` liest einen Lauf vollständig. Watchlist, Alerts und Paper Trading folgen in späteren Workpackages. Das Datenupdate bleibt `python -m scripts.run_data_update`.
 
 ## Qualitätsprüfung
 
@@ -126,4 +140,4 @@ Die verbindlichen Dokumente der Version 2.0 liegen unter `docs/source/`.
 
 ## Umfang von WP0
 
-WP0 liefert die Werkzeugkette, die Ordnerstruktur, Logging, die lokale Konfiguration und einen Smoke-Test. Die Core-Domain-Typen aus WP2 liegen unter `backend/app/domain/`. SQLite und Parquet aus WP3 liegen unter `backend/app/infrastructure/storage/`. Die Provider-Adapter aus WP4 liegen unter `backend/app/infrastructure/providers/`. Der Data-Update-Manager aus WP5 liegt unter `backend/app/application/data_update.py`. Die Analysis Engine aus WP6 liegt unter `backend/app/domain/analysis/`. Orders und Fills aus WP7 liegen unter `backend/app/domain/orders/`, Kosten und Fill-Preise unter `backend/app/domain/execution/`. Das Portfolio aus WP8 liegt unter `backend/app/domain/portfolio/`. Der Backtest aus WP9 liegt unter `backend/app/domain/backtesting/`. Die Strategy API aus WP10 liegt unter `backend/app/domain/strategy/`. Die Ergebnisauswertung aus WP11 liegt unter `backend/app/domain/performance/`. FastAPI-Endpunkte und die React-Anwendung folgen in den späteren Workpackages.
+WP0 liefert die Werkzeugkette, die Ordnerstruktur, Logging, die lokale Konfiguration und einen Smoke-Test. Die Core-Domain-Typen aus WP2 liegen unter `backend/app/domain/`. SQLite und Parquet aus WP3 liegen unter `backend/app/infrastructure/storage/`. Die Provider-Adapter aus WP4 liegen unter `backend/app/infrastructure/providers/`. Der Data-Update-Manager aus WP5 liegt unter `backend/app/application/data_update.py`. Die Analysis Engine aus WP6 liegt unter `backend/app/domain/analysis/`. Orders und Fills aus WP7 liegen unter `backend/app/domain/orders/`, Kosten und Fill-Preise unter `backend/app/domain/execution/`. Das Portfolio aus WP8 liegt unter `backend/app/domain/portfolio/`. Der Backtest aus WP9 liegt unter `backend/app/domain/backtesting/`. Die Strategy API aus WP10 liegt unter `backend/app/domain/strategy/`. Die Ergebnisauswertung aus WP11 liegt unter `backend/app/domain/performance/`. Die FastAPI-Use-Cases aus WP12 liegen unter `backend/app/application/` und `backend/app/api/`. Die React-Anwendung folgt im nächsten Workpackage.

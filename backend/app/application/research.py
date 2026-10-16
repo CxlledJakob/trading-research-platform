@@ -1,0 +1,316 @@
+"""Use cases for the local research API.
+
+The API lists stored assets and bars, calculates the V1 indicator set, and
+runs a registered strategy. A finished run is stored in SQLite and written
+to the three CSV files.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from pathlib import Path
+
+from app.application.errors import InvalidRequest, NotFound
+from app.application.strategies import (
+    CostInput,
+    SizingInput,
+    StrategyInfo,
+    StrategyInput,
+    build_sizing,
+    build_strategy,
+    strategy_infos,
+)
+from app.domain.analysis.engine import Analysis
+from app.domain.analysis.engine import analyze as analyze_bars
+from app.domain.assets.asset import Asset
+from app.domain.assets.mapping import SymbolMapping
+from app.domain.backtesting.engine import run_backtest
+from app.domain.decimals import to_decimal
+from app.domain.execution.costs import (
+    CostProfile,
+    ing,
+    trade_republic,
+    zero_costs,
+)
+from app.domain.ids import AssetId
+from app.domain.market_data.bar import (
+    Adjustment,
+    Bar,
+    Timeframe,
+    series_adjustment,
+)
+from app.domain.market_data.time import to_utc
+from app.domain.money import Currency, Money
+from app.domain.performance import build_report, write_csvs
+from app.infrastructure.storage.errors import StorageError
+from app.infrastructure.storage.runs import RunSummary, StoredRun
+from app.infrastructure.storage.store import Storage
+
+_PRESETS = {
+    "zero": zero_costs,
+    "trade_republic": trade_republic,
+    "ing": ing,
+}
+
+
+@dataclass(frozen=True, slots=True)
+class AssetView:
+    """One asset and the provider symbols stored for it."""
+
+    asset: Asset
+    mappings: tuple[SymbolMapping, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class BarSeriesView:
+    """Stored bars for one asset and one timeframe."""
+
+    asset_id: AssetId
+    timeframe: Timeframe
+    adjustment: Adjustment
+    bars: tuple[Bar, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class BacktestInput:
+    """A request to run one registered strategy on stored daily bars."""
+
+    asset_id: str
+    strategy: str
+    parameters: StrategyInput
+    sizing: SizingInput
+    costs: CostInput
+    start: datetime | None
+    end: datetime | None
+
+
+class Research:
+    """Orchestrates storage, analysis, the backtest, and the result files."""
+
+    def __init__(self, storage: Storage) -> None:
+        self._storage = storage
+        self._exports = storage.root / "exports"
+
+    def list_assets(self) -> tuple[AssetView, ...]:
+        return tuple(self._view(asset) for asset in self._storage.assets.list_assets())
+
+    def get_asset(self, asset_id: str) -> AssetView:
+        return self._view(self._asset(asset_id))
+
+    def strategies(self) -> tuple[StrategyInfo, ...]:
+        return strategy_infos()
+
+    def cost_profiles(self, currency: str) -> tuple[tuple[str, CostProfile], ...]:
+        try:
+            code = Currency.parse(currency).code
+        except ValueError as exc:
+            raise InvalidRequest(str(exc)) from exc
+        return tuple((name, builder(code)) for name, builder in _PRESETS.items())
+
+    def read_bars(
+        self,
+        asset_id: str,
+        timeframe: str,
+        start: datetime | None,
+        end: datetime | None,
+    ) -> BarSeriesView:
+        asset = self._asset(asset_id)
+        parsed = _timeframe(timeframe)
+        adjustment = series_adjustment(asset.asset_type)
+        bars = self._read(asset, parsed, adjustment, start, end)
+        return BarSeriesView(asset.asset_id, parsed, adjustment, bars)
+
+    def analyze(
+        self,
+        asset_id: str,
+        timeframe: str,
+        start: datetime | None,
+        end: datetime | None,
+    ) -> Analysis:
+        series = self.read_bars(asset_id, timeframe, start, end)
+        if not series.bars:
+            raise NotFound("no bars")
+        return analyze_bars(series.bars)
+
+    def run_backtest(self, request: BacktestInput) -> StoredRun:
+        asset = self._asset(request.asset_id)
+        sizing = build_sizing(request.sizing, asset.currency)
+        built = build_strategy(
+            request.strategy, asset.currency, sizing, request.parameters
+        )
+        costs = _costs(request.costs, asset.currency)
+        adjustment = series_adjustment(asset.asset_type)
+        daily = self._read(
+            asset, Timeframe.DAILY, adjustment, request.start, request.end
+        )
+        if not daily:
+            raise NotFound("no daily bars")
+        intraday = self._read(
+            asset, Timeframe.H4, adjustment, request.start, request.end
+        )
+        try:
+            result = run_backtest(
+                asset,
+                daily,
+                built.strategy,
+                costs,
+                intraday=intraday,
+                strategy_version=built.version,
+            )
+            report = build_report(result, daily)
+        except (TypeError, ValueError) as exc:
+            raise InvalidRequest(str(exc)) from exc
+        exported = write_csvs(result, report, self._exports)
+        summary = RunSummary(
+            run_id=result.run_id,
+            asset_id=result.asset_id,
+            period_start=result.period_start,
+            period_end=result.period_end,
+            timeframe=result.timeframe,
+            strategy_name=request.strategy,
+            strategy_version=result.strategy_version,
+            strategy_period=built.period,
+            protection_stop=built.stop,
+            protection_target=built.target,
+            protection_trail=built.trail,
+            protection_target_quantity=built.target_quantity,
+            execution_policy=result.execution_policy,
+            source=result.source,
+            adjustment=result.adjustment,
+            intrabar_resolution=result.intrabar_resolution,
+            sizing_method=sizing.method,
+            sizing_compounding=sizing.compounding,
+            sizing_units=sizing.units,
+            sizing_amount=sizing.amount,
+            sizing_percent=sizing.percent,
+            sizing_stop=sizing.stop,
+            sizing_methods=result.sizing_methods,
+            closed_at_end=result.closed_at_end,
+            metrics=report.metrics,
+            costs=result.costs,
+            csv_summary=_relative(exported.summary, self._storage.root),
+            csv_journal=_relative(exported.journal, self._storage.root),
+            csv_equity=_relative(exported.equity, self._storage.root),
+            created_at=datetime.now(timezone.utc),
+        )
+        stored = StoredRun(summary, report.journal, report.equity, result.rejections)
+        self._storage.runs.insert(stored)
+        return stored
+
+    def list_runs(self) -> tuple[RunSummary, ...]:
+        return self._storage.runs.list_runs()
+
+    def get_run(self, run_id: str) -> StoredRun:
+        stored = self._storage.runs.get(run_id)
+        if stored is None:
+            raise NotFound("backtest run does not exist")
+        return stored
+
+    def _view(self, asset: Asset) -> AssetView:
+        return AssetView(asset, self._storage.mappings.list_for_asset(asset.asset_id))
+
+    def _asset(self, asset_id: str) -> Asset:
+        try:
+            parsed = AssetId.parse(asset_id)
+        except ValueError as exc:
+            raise InvalidRequest(str(exc)) from exc
+        asset = self._storage.assets.get(parsed)
+        if asset is None:
+            raise NotFound("asset does not exist")
+        return asset
+
+    def _read(
+        self,
+        asset: Asset,
+        timeframe: Timeframe,
+        adjustment: Adjustment,
+        start: datetime | None,
+        end: datetime | None,
+    ) -> tuple[Bar, ...]:
+        start_utc, end_utc = _bounds(start, end)
+        try:
+            return self._storage.read_bars(
+                asset.asset_id,
+                timeframe,
+                adjustment,
+                start=start_utc,
+                end=end_utc,
+            )
+        except StorageError as exc:
+            raise InvalidRequest(str(exc)) from exc
+
+
+def _costs(data: CostInput, currency: Currency) -> CostProfile:
+    explicit = (
+        data.fixed,
+        data.percent,
+        data.minimum,
+        data.maximum,
+        data.free_threshold,
+        data.spread,
+        data.slippage,
+    )
+    if data.preset is not None and any(value is not None for value in explicit):
+        raise InvalidRequest("pass a cost preset or explicit costs, not both")
+    if data.preset is not None:
+        builder = _PRESETS.get(data.preset)
+        if builder is None:
+            raise InvalidRequest("unknown cost preset")
+        return builder(currency.code)
+    required = {
+        "fixed": data.fixed,
+        "percent": data.percent,
+        "minimum": data.minimum,
+        "free_threshold": data.free_threshold,
+        "spread": data.spread,
+        "slippage": data.slippage,
+    }
+    missing = [name for name, value in required.items() if value is None]
+    if missing:
+        raise InvalidRequest("explicit costs require " + ", ".join(missing))
+    try:
+        maximum = data.maximum
+        return CostProfile(
+            fixed=Money.of(_text(data.fixed), currency.code),
+            percent=to_decimal(_text(data.percent)),
+            minimum=Money.of(_text(data.minimum), currency.code),
+            maximum=None if maximum is None else Money.of(maximum, currency.code),
+            free_threshold=Money.of(_text(data.free_threshold), currency.code),
+            spread=to_decimal(_text(data.spread)),
+            slippage=to_decimal(_text(data.slippage)),
+        )
+    except (TypeError, ValueError) as exc:
+        raise InvalidRequest(str(exc)) from exc
+
+
+def _text(value: str | None) -> str:
+    if value is None:
+        raise InvalidRequest("explicit costs are incomplete")
+    return value
+
+
+def _timeframe(value: str) -> Timeframe:
+    try:
+        return Timeframe.parse(value)
+    except ValueError as exc:
+        raise InvalidRequest(str(exc)) from exc
+
+
+def _bounds(
+    start: datetime | None,
+    end: datetime | None,
+) -> tuple[datetime | None, datetime | None]:
+    return _bound(start, "start"), _bound(end, "end")
+
+
+def _bound(value: datetime | None, label: str) -> datetime | None:
+    if value is None:
+        return None
+    if value.tzinfo is None:
+        raise InvalidRequest(f"{label} must include a timezone")
+    return to_utc(value)
+
+
+def _relative(path: Path, root: Path) -> str:
+    return path.resolve().relative_to(root.resolve()).as_posix()

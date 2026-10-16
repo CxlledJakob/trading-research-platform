@@ -1,8 +1,8 @@
 """CSV export of one performance report.
 
-Three files are written: summary, journal, and equity. The run is not stored
-in SQLite. The summary repeats the identity fields needed to reproduce the
-run.
+Three files are written: summary, journal, and equity. This function does
+not write SQLite. The research use case stores the same run and calls this
+export. The summary repeats the identity fields needed to reproduce the run.
 """
 
 from __future__ import annotations

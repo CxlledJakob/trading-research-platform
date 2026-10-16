@@ -1,0 +1,117 @@
+"""REST use cases over a temporary storage root."""
+
+import csv
+import sqlite3
+from datetime import datetime, timezone
+
+from fastapi.testclient import TestClient
+
+from app.api.app import create_app
+from app.domain.assets.asset import Asset, AssetType
+from app.domain.ids import AssetId
+from app.domain.market_data.bar import Adjustment, Bar, Timeframe
+from app.domain.money import Currency, Money
+from app.domain.quantity import Quantity
+from app.infrastructure.storage import open_storage
+
+_ASSET = Asset(
+    asset_id=AssetId.parse("asset-sie"),
+    symbol="SIE",
+    name="Siemens",
+    asset_type=AssetType.STOCK,
+    currency=Currency.parse("EUR"),
+)
+
+
+def _bar(day: int, close: str) -> Bar:
+    return Bar(
+        asset_id=_ASSET.asset_id,
+        timeframe=Timeframe.DAILY,
+        timestamp=datetime(2024, 1, day, tzinfo=timezone.utc),
+        open=Money.of("100", "EUR"),
+        high=Money.of("110", "EUR"),
+        low=Money.of("100", "EUR"),
+        close=Money.of(close, "EUR"),
+        volume=Quantity.of("1"),
+        adjustment=Adjustment.SPLIT,
+        source="synthetic",
+    )
+
+
+def test_research_api_runs_a_backtest_and_keeps_it(tmp_path) -> None:
+    storage = open_storage(tmp_path)
+    storage.assets.insert(_ASSET)
+    storage.write_bars((_bar(1, "100"), _bar(2, "110")))
+    app = create_app(storage)
+
+    with TestClient(app) as client:
+        assert client.get("/health").json() == {"status": "ok"}
+        assets = client.get("/assets").json()
+        assert assets[0]["symbol"] == "SIE"
+        assert client.get("/assets/missing").status_code == 404
+        bars = client.get("/assets/asset-sie/bars").json()
+        assert bars["adjustment"] == "split"
+        assert len(bars["bars"]) == 2
+        analysis = client.get("/assets/asset-sie/analysis").json()
+        assert analysis["points"][0]["sma_50"] is None
+        assert analysis["points"][0]["close"] == "100"
+        names = {item["name"] for item in client.get("/strategies").json()}
+        assert names == {"sma_cross", "protected_entry"}
+        profiles = {
+            item["name"]: item
+            for item in client.get("/cost-profiles", params={"currency": "EUR"}).json()
+        }
+        assert profiles["ing"]["fixed"] == "4.90"
+        assert profiles["ing"]["maximum"] == "69.90"
+        created = client.post(
+            "/backtests",
+            json={
+                "asset_id": "asset-sie",
+                "strategy": "protected_entry",
+                "parameters": {"stop": "90"},
+                "sizing": {"method": "fixed_units", "units": "1"},
+                "costs": {"preset": "zero"},
+            },
+        )
+        assert created.status_code == 200
+        body = created.json()
+        assert body["run"]["metrics"]["net_profit"] == "10"
+        assert body["run"]["metrics"]["ending"] == "10010"
+        assert body["run"]["closed_at_end"] is True
+        assert body["journal"][0]["exit_role"] == "end"
+        assert body["journal"][0]["net_pnl"] == "10"
+        assert len(body["equity"]) == 2
+        assert body["run"]["metrics"]["profit_factor"] is None
+        run_id = body["run"]["run_id"]
+        assert (
+            client.get(f"/backtests/{run_id}").json()["journal"][0]["net_pnl"] == "10"
+        )
+        listed = client.get("/backtests").json()
+        assert listed[0]["run_id"] == run_id
+        assert listed[0]["csv_summary"].startswith("exports/")
+        mixed = client.post(
+            "/backtests",
+            json={
+                "asset_id": "asset-sie",
+                "strategy": "protected_entry",
+                "parameters": {"stop": "90"},
+                "sizing": {"method": "fixed_units", "units": "1"},
+                "costs": {"preset": "zero", "fixed": "1"},
+            },
+        )
+        assert mixed.status_code == 422
+        connection = sqlite3.connect(tmp_path / "platform.sqlite")
+        journal_count = connection.execute(
+            "SELECT COUNT(*) FROM backtest_journal"
+        ).fetchone()[0]
+        equity_count = connection.execute(
+            "SELECT COUNT(*) FROM backtest_equity"
+        ).fetchone()[0]
+        connection.close()
+        assert journal_count == 1
+        assert equity_count == 2
+        summary_path = tmp_path / body["run"]["csv_summary"]
+        with summary_path.open(encoding="utf-8", newline="") as handle:
+            rows = list(csv.reader(handle))
+        values = dict(zip(rows[0], rows[1], strict=True))
+        assert values["net_profit"] == "10"

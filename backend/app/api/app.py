@@ -1,0 +1,169 @@
+"""Local REST API.
+
+The process binds to loopback. There is no login because V1 is one user on
+one machine. Watchlist, alerts, and paper trading are later work packages.
+"""
+
+from __future__ import annotations
+
+import os
+from contextlib import asynccontextmanager
+from datetime import datetime
+from pathlib import Path
+
+from fastapi import APIRouter, Depends, FastAPI, Query, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+
+from app.api.dto import (
+    AnalysisResponse,
+    AssetResponse,
+    BacktestRequest,
+    BarSeriesResponse,
+    CostProfileResponse,
+    HealthResponse,
+    RunDetailResponse,
+    RunSummaryResponse,
+    StrategyResponse,
+    analysis_response,
+    asset_response,
+    bars_response,
+    cost_response,
+    run_detail_response,
+    run_summary_response,
+    strategy_response,
+)
+from app.application.errors import InvalidRequest, NotFound
+from app.application.research import Research
+from app.infrastructure.storage import open_storage
+from app.infrastructure.storage.store import Storage
+
+_LOCAL_ORIGINS = (
+    "http://127.0.0.1:5173",
+    "http://localhost:5173",
+)
+
+
+def create_app(storage: Storage) -> FastAPI:
+    """Serve the research use cases from an open storage root."""
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        yield
+        app.state.storage.close()
+
+    app = FastAPI(title="Trading Research Platform", lifespan=lifespan)
+    app.state.storage = storage
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=list(_LOCAL_ORIGINS),
+        allow_methods=["GET", "POST"],
+        allow_headers=["*"],
+    )
+
+    @app.middleware("http")
+    async def _one_database_user(request: Request, call_next):
+        with request.app.state.storage.lock:
+            return await call_next(request)
+
+    app.add_exception_handler(NotFound, _not_found)
+    app.add_exception_handler(InvalidRequest, _invalid)
+    app.include_router(_router())
+    return app
+
+
+def create_default_app() -> FastAPI:
+    """Open the repository ``data`` directory, or ``TRP_DATA_DIR`` when set."""
+    override = os.environ.get("TRP_DATA_DIR", "").strip()
+    if override:
+        root = Path(override)
+    else:
+        root = Path(__file__).resolve().parents[3] / "data"
+    return create_app(open_storage(root))
+
+
+def _router() -> APIRouter:
+    router = APIRouter()
+
+    @router.get("/health", response_model=HealthResponse)
+    def health() -> HealthResponse:
+        return HealthResponse(status="ok")
+
+    @router.get("/assets", response_model=list[AssetResponse])
+    def list_assets(research: Research = Depends(_research)) -> list[AssetResponse]:
+        return [asset_response(view) for view in research.list_assets()]
+
+    @router.get("/assets/{asset_id}", response_model=AssetResponse)
+    def get_asset(
+        asset_id: str, research: Research = Depends(_research)
+    ) -> AssetResponse:
+        return asset_response(research.get_asset(asset_id))
+
+    @router.get("/assets/{asset_id}/bars", response_model=BarSeriesResponse)
+    def get_bars(
+        asset_id: str,
+        timeframe: str = "1day",
+        start: datetime | None = None,
+        end: datetime | None = None,
+        research: Research = Depends(_research),
+    ) -> BarSeriesResponse:
+        return bars_response(research.read_bars(asset_id, timeframe, start, end))
+
+    @router.get("/assets/{asset_id}/analysis", response_model=AnalysisResponse)
+    def get_analysis(
+        asset_id: str,
+        timeframe: str = "1day",
+        start: datetime | None = None,
+        end: datetime | None = None,
+        research: Research = Depends(_research),
+    ) -> AnalysisResponse:
+        return analysis_response(research.analyze(asset_id, timeframe, start, end))
+
+    @router.get("/strategies", response_model=list[StrategyResponse])
+    def list_strategies(
+        research: Research = Depends(_research),
+    ) -> list[StrategyResponse]:
+        return [strategy_response(info) for info in research.strategies()]
+
+    @router.get("/cost-profiles", response_model=list[CostProfileResponse])
+    def list_cost_profiles(
+        currency: str = Query(min_length=3, max_length=3),
+        research: Research = Depends(_research),
+    ) -> list[CostProfileResponse]:
+        return [
+            cost_response(name, profile)
+            for name, profile in research.cost_profiles(currency)
+        ]
+
+    @router.post("/backtests", response_model=RunDetailResponse)
+    def create_backtest(
+        body: BacktestRequest,
+        research: Research = Depends(_research),
+    ) -> RunDetailResponse:
+        return run_detail_response(research.run_backtest(body.to_input()))
+
+    @router.get("/backtests", response_model=list[RunSummaryResponse])
+    def list_backtests(
+        research: Research = Depends(_research),
+    ) -> list[RunSummaryResponse]:
+        return [run_summary_response(summary) for summary in research.list_runs()]
+
+    @router.get("/backtests/{run_id}", response_model=RunDetailResponse)
+    def get_backtest(
+        run_id: str, research: Research = Depends(_research)
+    ) -> RunDetailResponse:
+        return run_detail_response(research.get_run(run_id))
+
+    return router
+
+
+def _research(request: Request) -> Research:
+    return Research(request.app.state.storage)
+
+
+def _not_found(_request: Request, exc: Exception) -> JSONResponse:
+    return JSONResponse(status_code=404, content={"detail": str(exc)})
+
+
+def _invalid(_request: Request, exc: Exception) -> JSONResponse:
+    return JSONResponse(status_code=422, content={"detail": str(exc)})

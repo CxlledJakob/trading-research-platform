@@ -1,6 +1,6 @@
 """SQLite schema for asset master data, provider mappings, and update state."""
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 SCHEMA_SQL = """
 CREATE TABLE assets (
@@ -42,5 +42,97 @@ CREATE TABLE IF NOT EXISTS series_updates (
     status TEXT NOT NULL CHECK (status IN ('updated', 'failed', 'skipped')),
     error TEXT NOT NULL,
     PRIMARY KEY (asset_id, timeframe, adjustment)
+);
+"""
+
+RUNS_SQL = """
+CREATE TABLE backtest_runs (
+    run_id TEXT PRIMARY KEY,
+    asset_id TEXT NOT NULL REFERENCES assets(asset_id),
+    period_start TEXT NOT NULL,
+    period_end TEXT NOT NULL,
+    timeframe TEXT NOT NULL CHECK (timeframe IN ('1day', '4h')),
+    strategy_name TEXT NOT NULL,
+    strategy_version TEXT NOT NULL,
+    strategy_period INTEGER,
+    protection_stop TEXT,
+    protection_target TEXT,
+    protection_trail TEXT,
+    protection_target_quantity TEXT,
+    execution_policy TEXT NOT NULL,
+    source TEXT NOT NULL,
+    adjustment TEXT NOT NULL CHECK (adjustment IN ('raw', 'split', 'other')),
+    intrabar_resolution TEXT NOT NULL CHECK (
+        intrabar_resolution IN ('4h', 'daily', 'mixed', 'none')
+    ),
+    sizing_method TEXT NOT NULL CHECK (
+        sizing_method IN (
+            'fixed_units', 'fixed_amount', 'account_percent', 'risk_percent'
+        )
+    ),
+    sizing_compounding INTEGER NOT NULL CHECK (sizing_compounding IN (0, 1)),
+    sizing_units TEXT,
+    sizing_amount TEXT,
+    sizing_percent TEXT,
+    sizing_stop TEXT,
+    sizing_methods TEXT NOT NULL,
+    closed_at_end INTEGER NOT NULL CHECK (closed_at_end IN (0, 1)),
+    currency TEXT NOT NULL CHECK (length(currency) = 3),
+    starting TEXT NOT NULL,
+    ending TEXT NOT NULL,
+    net_profit TEXT NOT NULL,
+    net_profit_fraction TEXT NOT NULL,
+    realized TEXT NOT NULL,
+    fees TEXT NOT NULL,
+    trades INTEGER NOT NULL CHECK (trades >= 0),
+    wins INTEGER NOT NULL CHECK (wins >= 0),
+    losses INTEGER NOT NULL CHECK (losses >= 0),
+    win_fraction TEXT,
+    profit_factor TEXT,
+    max_drawdown TEXT NOT NULL,
+    max_drawdown_fraction TEXT NOT NULL,
+    cost_fixed TEXT NOT NULL,
+    cost_percent TEXT NOT NULL,
+    cost_minimum TEXT NOT NULL,
+    cost_maximum TEXT,
+    cost_free_threshold TEXT NOT NULL,
+    cost_spread TEXT NOT NULL,
+    cost_slippage TEXT NOT NULL,
+    csv_summary TEXT NOT NULL,
+    csv_journal TEXT NOT NULL,
+    csv_equity TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE backtest_journal (
+    run_id TEXT NOT NULL REFERENCES backtest_runs(run_id) ON DELETE CASCADE,
+    position INTEGER NOT NULL CHECK (position >= 0),
+    entry_time TEXT NOT NULL,
+    entry_price TEXT NOT NULL,
+    exit_time TEXT NOT NULL,
+    exit_price TEXT NOT NULL,
+    quantity TEXT NOT NULL,
+    exit_role TEXT NOT NULL,
+    gross_pnl TEXT NOT NULL,
+    fees TEXT NOT NULL,
+    net_pnl TEXT NOT NULL,
+    PRIMARY KEY (run_id, position)
+);
+
+CREATE TABLE backtest_equity (
+    run_id TEXT NOT NULL REFERENCES backtest_runs(run_id) ON DELETE CASCADE,
+    position INTEGER NOT NULL CHECK (position >= 0),
+    timestamp TEXT NOT NULL,
+    equity TEXT NOT NULL,
+    drawdown TEXT NOT NULL,
+    drawdown_fraction TEXT NOT NULL,
+    PRIMARY KEY (run_id, position)
+);
+
+CREATE TABLE backtest_rejections (
+    run_id TEXT NOT NULL REFERENCES backtest_runs(run_id) ON DELETE CASCADE,
+    position INTEGER NOT NULL CHECK (position >= 0),
+    message TEXT NOT NULL,
+    PRIMARY KEY (run_id, position)
 );
 """
