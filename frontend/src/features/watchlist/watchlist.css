@@ -1,0 +1,184 @@
+.watchlist-message {
+  color: var(--muted);
+  margin: 12px 0 0;
+}
+
+.watchlist-scroll {
+  margin-top: 16px;
+  overflow-x: auto;
+}
+
+.watchlist-table {
+  width: 100%;
+  min-width: 980px;
+  border-collapse: collapse;
+  font-size: 0.92rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.watchlist-table th,
+.watchlist-table td {
+  border-bottom: 1px solid var(--line);
+  padding: 9px 12px;
+  white-space: nowrap;
+  text-align: left;
+  background: var(--bg);
+}
+
+.watchlist-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.watchlist-table th.num,
+.watchlist-table td.num {
+  text-align: right;
+}
+
+.watchlist-table tbody tr:hover td {
+  background: #1b242e;
+}
+
+.sort-button {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+th.num .sort-button {
+  width: 100%;
+  text-align: right;
+}
+
+.watchlist-table th:first-child,
+.symbol-col {
+  position: sticky;
+  left: 0;
+  min-width: 9.5rem;
+}
+
+.watchlist-table th:first-child {
+  z-index: 2;
+}
+
+.symbol-col {
+  z-index: 1;
+}
+
+.symbol-col a {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.ticker {
+  font-weight: 650;
+  letter-spacing: 0.04em;
+}
+
+.ticker:hover {
+  color: var(--accent);
+}
+
+.asset-name {
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 400;
+}
+
+.move-value {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.move-up {
+  color: #8fe0b2;
+}
+
+.move-down {
+  color: #f0aaa4;
+}
+
+.move-flat {
+  color: var(--text);
+}
+
+.trend {
+  text-align: center;
+}
+
+.arrow {
+  width: 9px;
+  height: 9px;
+  flex: 0 0 auto;
+}
+
+.arrow path {
+  fill: currentColor;
+}
+
+.arrow-up {
+  color: #6dce9a;
+}
+
+.arrow-down {
+  color: #e08b86;
+}
+
+.arrow-flat {
+  width: 10px;
+  display: inline-flex;
+  align-items: center;
+}
+
+.arrow-flat span {
+  display: block;
+  width: 10px;
+  height: 2px;
+  border-radius: 99px;
+  background: var(--muted);
+}
+
+.rsi {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.rsi-track {
+  position: relative;
+  width: 52px;
+  height: 5px;
+  border-radius: 99px;
+  background: #2a3440;
+}
+
+.rsi-mark {
+  position: absolute;
+  top: 50%;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--accent);
+  transform: translate(-50%, -50%);
+}
+
+.rsi-low {
+  background: #6dce9a;
+}
+
+.rsi-high {
+  background: #e08b86;
+}

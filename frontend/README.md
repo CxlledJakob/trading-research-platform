@@ -26,4 +26,4 @@ npm test
 npm run build
 ```
 
-Der Chart nutzt TradingView Lightweight Charts. SMA, RSI und MACD kommen aus der API.
+Der Chart nutzt TradingView Lightweight Charts. SMA, RSI und MACD kommen aus der API. Die Watchlist zeigt die Daily-Kennzahlen der gespeicherten Assets.

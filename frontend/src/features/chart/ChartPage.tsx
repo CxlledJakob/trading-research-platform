@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 
 import { ApiError } from "../../services/client";
 import { getAnalysis, getBars, listAssets, type AssetSummary, type Timeframe } from "../../services/market";
@@ -7,6 +8,8 @@ import { PriceChart } from "./PriceChart";
 import "./chart.css";
 
 export function ChartPage() {
+  const [searchParams] = useSearchParams();
+  const requestedAsset = searchParams.get("asset") ?? "";
   const [assets, setAssets] = useState<AssetSummary[]>([]);
   const [assetId, setAssetId] = useState("");
   const [timeframe, setTimeframe] = useState<Timeframe>("1day");
@@ -23,7 +26,13 @@ export function ChartPage() {
           return;
         }
         setAssets(loaded);
-        setAssetId((current) => current || loaded[0]?.asset_id || "");
+        setAssetId((current) => {
+          const requested = loaded.find((asset) => asset.asset_id === requestedAsset);
+          if (requested) {
+            return requested.asset_id;
+          }
+          return current || loaded[0]?.asset_id || "";
+        });
         if (loaded.length === 0) {
           setMessage("Keine Assets gespeichert. Das Datenupdate füllt den Bestand.");
         }
@@ -36,7 +45,7 @@ export function ChartPage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [requestedAsset]);
 
   useEffect(() => {
     if (!assetId) {

@@ -115,3 +115,41 @@ def test_research_api_runs_a_backtest_and_keeps_it(tmp_path) -> None:
             rows = list(csv.reader(handle))
         values = dict(zip(rows[0], rows[1], strict=True))
         assert values["net_profit"] == "10"
+
+
+def test_watchlist_uses_the_last_daily_close(tmp_path) -> None:
+    storage = open_storage(tmp_path)
+    priced = Asset(
+        asset_id=AssetId.parse("asset-sie"),
+        symbol="SIE",
+        name="Siemens",
+        asset_type=AssetType.STOCK,
+        currency=Currency.parse("EUR"),
+    )
+    empty = Asset(
+        asset_id=AssetId.parse("asset-empty"),
+        symbol="EMPTY",
+        name="Ohne Bars",
+        asset_type=AssetType.STOCK,
+        currency=Currency.parse("EUR"),
+        active=False,
+    )
+    storage.assets.insert(priced)
+    storage.assets.insert(empty)
+    storage.write_bars((_bar(1, "100"), _bar(2, "110")))
+    app = create_app(storage)
+
+    with TestClient(app) as client:
+        body = client.get("/watchlist").json()
+
+    assert [item["symbol"] for item in body["items"]] == ["EMPTY", "SIE"]
+    blank, row = body["items"]
+    assert blank["price"] is None
+    assert blank["daily_change"] is None
+    assert row["price"] == "110"
+    assert row["daily_change"] == "0.1"
+    assert row["daily_change_amount"] == "10"
+    assert row["macd"] is None
+    assert row["sma_200"] is None
+    assert row["trend"] is None
+    assert row["currency"] == "EUR"

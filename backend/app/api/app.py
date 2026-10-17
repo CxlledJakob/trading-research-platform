@@ -1,7 +1,7 @@
 """Local REST API.
 
 The process binds to loopback. There is no login because V1 is one user on
-one machine. Watchlist, alerts, and paper trading are later work packages.
+one machine. Alerts and paper trading are later work packages.
 """
 
 from __future__ import annotations
@@ -27,6 +27,7 @@ from app.api.dto import (
     RunDetailResponse,
     RunSummaryResponse,
     StrategyResponse,
+    WatchlistResponse,
     analysis_response,
     asset_response,
     bars_response,
@@ -34,6 +35,7 @@ from app.api.dto import (
     run_detail_response,
     run_summary_response,
     strategy_response,
+    watchlist_response,
 )
 from app.application.errors import InvalidRequest, NotFound
 from app.application.research import Research
@@ -86,6 +88,10 @@ def _router() -> APIRouter:
     @router.get("/health", response_model=HealthResponse)
     def health() -> HealthResponse:
         return HealthResponse(status="ok")
+
+    @router.get("/watchlist", response_model=WatchlistResponse)
+    def get_watchlist(research: Research = Depends(_research)) -> WatchlistResponse:
+        return watchlist_response(research.watchlist())
 
     @router.get("/assets", response_model=list[AssetResponse])
     def list_assets(research: Research = Depends(_research)) -> list[AssetResponse]:

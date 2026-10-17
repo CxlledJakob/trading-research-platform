@@ -1,8 +1,8 @@
 """Use cases for the local research API.
 
-The API lists stored assets and bars, calculates the V1 indicator set, and
-runs a registered strategy. A finished run is stored in SQLite and written
-to the three CSV files.
+The API lists stored assets and bars, calculates the V1 indicator set, builds
+the daily watchlist, and runs a registered strategy. A finished run is stored
+in SQLite and written to the three CSV files.
 """
 
 from __future__ import annotations
@@ -43,6 +43,7 @@ from app.domain.market_data.bar import (
 from app.domain.market_data.time import to_utc
 from app.domain.money import Currency, Money
 from app.domain.performance import build_report, write_csvs
+from app.domain.watchlist import Watchlist, watchlist_item
 from app.infrastructure.storage.errors import StorageError
 from app.infrastructure.storage.runs import RunSummary, StoredRun
 from app.infrastructure.storage.store import Storage
@@ -94,6 +95,20 @@ class Research:
 
     def list_assets(self) -> tuple[AssetView, ...]:
         return tuple(self._view(asset) for asset in self._storage.assets.list_assets())
+
+    def watchlist(self) -> Watchlist:
+        items = []
+        for view in self.list_assets():
+            asset = view.asset
+            bars = self._read(
+                asset,
+                Timeframe.DAILY,
+                series_adjustment(asset.asset_type),
+                None,
+                None,
+            )
+            items.append(watchlist_item(asset, bars))
+        return Watchlist(tuple(items))
 
     def get_asset(self, asset_id: str) -> AssetView:
         return self._view(self._asset(asset_id))

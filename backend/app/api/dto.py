@@ -29,6 +29,7 @@ from app.domain.execution.costs import CostProfile
 from app.domain.money import Money
 from app.domain.performance.report import EquityPoint, JournalEntry, TradeMetrics
 from app.domain.quantity import Quantity
+from app.domain.watchlist import Watchlist
 
 
 class ParametersRequest(BaseModel):
@@ -123,6 +124,29 @@ class BacktestRequest(BaseModel):
 
 class HealthResponse(BaseModel):
     status: str
+
+
+class WatchlistItemResponse(BaseModel):
+    asset_id: str
+    symbol: str
+    name: str
+    currency: str
+    price: str | None
+    daily_change: str | None
+    daily_change_amount: str | None
+    sma_50: str | None
+    sma_100: str | None
+    sma_200: str | None
+    versus_sma_200: str | None
+    trend: str | None
+    rsi: str | None
+    macd: str | None
+    macd_histogram: str | None
+    as_of: datetime | None
+
+
+class WatchlistResponse(BaseModel):
+    items: list[WatchlistItemResponse]
 
 
 class MappingResponse(BaseModel):
@@ -283,6 +307,32 @@ class RunDetailResponse(BaseModel):
     journal: list[JournalRowResponse]
     equity: list[EquityRowResponse]
     rejections: list[str]
+
+
+def watchlist_response(watchlist: Watchlist) -> WatchlistResponse:
+    return WatchlistResponse(
+        items=[
+            WatchlistItemResponse(
+                asset_id=item.asset_id.value,
+                symbol=item.symbol,
+                name=item.name,
+                currency=item.currency.code,
+                price=_optional_money(item.price),
+                daily_change=_decimal(item.daily_change),
+                daily_change_amount=_optional_money(item.daily_change_amount),
+                sma_50=_decimal(item.sma_50),
+                sma_100=_decimal(item.sma_100),
+                sma_200=_decimal(item.sma_200),
+                versus_sma_200=_decimal(item.versus_sma_200),
+                trend=None if item.trend is None else item.trend.value,
+                rsi=_decimal(item.rsi),
+                macd=_decimal(item.macd),
+                macd_histogram=_decimal(item.macd_histogram),
+                as_of=item.as_of,
+            )
+            for item in watchlist.items
+        ]
+    )
 
 
 def asset_response(view: AssetView) -> AssetResponse:
