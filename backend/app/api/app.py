@@ -1,7 +1,7 @@
 """Local REST API.
 
 The process binds to loopback. There is no login because V1 is one user on
-one machine. Alerts and paper trading are later work packages.
+one machine. Alerts are a later work package.
 """
 
 from __future__ import annotations
@@ -18,26 +18,33 @@ from fastapi.responses import FileResponse, JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from app.api.dto import (
+    AccountResponse,
     AnalysisResponse,
     AssetResponse,
     BacktestRequest,
     BarSeriesResponse,
     CostProfileResponse,
     HealthResponse,
+    RateRequest,
+    RateResponse,
     RunDetailResponse,
     RunSummaryResponse,
     StrategyResponse,
+    TradeRequest,
     WatchlistResponse,
+    account_response,
     analysis_response,
     asset_response,
     bars_response,
     cost_response,
+    rate_response,
     run_detail_response,
     run_summary_response,
     strategy_response,
     watchlist_response,
 )
 from app.application.errors import InvalidRequest, NotFound
+from app.application.manual import ManualBooks
 from app.application.research import Research
 from app.infrastructure.storage import open_storage
 from app.infrastructure.storage.store import Storage
@@ -165,6 +172,33 @@ def _router() -> APIRouter:
         path = research.csv_file(run_id, kind)
         return FileResponse(path, media_type="text/csv", filename=path.name)
 
+    @router.get("/fx-rates", response_model=list[RateResponse])
+    def list_fx_rates(books: ManualBooks = Depends(_books)) -> list[RateResponse]:
+        return [rate_response(item) for item in books.rates()]
+
+    @router.post("/fx-rates", response_model=list[RateResponse])
+    def save_fx_rate(
+        body: RateRequest, books: ManualBooks = Depends(_books)
+    ) -> list[RateResponse]:
+        return [
+            rate_response(item)
+            for item in books.set_rate(body.currency, body.eur_per_unit)
+        ]
+
+    @router.get("/accounts/{name}", response_model=AccountResponse)
+    def get_account(name: str, books: ManualBooks = Depends(_books)) -> AccountResponse:
+        return account_response(books.view(name))
+
+    @router.post("/accounts/{name}/trades", response_model=AccountResponse)
+    def create_trade(
+        name: str, body: TradeRequest, books: ManualBooks = Depends(_books)
+    ) -> AccountResponse:
+        return account_response(
+            books.trade(
+                name, body.asset_id, body.side, body.quantity, body.price, body.fee
+            )
+        )
+
     return router
 
 
@@ -189,6 +223,10 @@ class _OneDatabaseUser:
 
 def _research(request: Request) -> Research:
     return Research(request.app.state.storage)
+
+
+def _books(request: Request) -> ManualBooks:
+    return ManualBooks(request.app.state.storage)
 
 
 def _not_found(_request: Request, exc: Exception) -> JSONResponse:

@@ -7,6 +7,7 @@ from pathlib import Path
 
 from app.infrastructure.storage.errors import StorageError
 from app.infrastructure.storage.schema import (
+    MANUAL_SQL,
     RUNS_SQL,
     SCHEMA_SQL,
     SCHEMA_VERSION,
@@ -35,13 +36,16 @@ def initialize(connection: sqlite3.Connection) -> None:
     """
     version = connection.execute("PRAGMA user_version").fetchone()[0]
     if version == 0:
-        _apply(connection, SCHEMA_SQL + SERIES_UPDATES_SQL + RUNS_SQL)
+        _apply(connection, SCHEMA_SQL + SERIES_UPDATES_SQL + RUNS_SQL + MANUAL_SQL)
         return
     if version == 1:
-        _apply(connection, SERIES_UPDATES_SQL + RUNS_SQL)
+        _apply(connection, SERIES_UPDATES_SQL + RUNS_SQL + MANUAL_SQL)
         return
     if version == 2:
-        _apply(connection, RUNS_SQL)
+        _apply(connection, RUNS_SQL + MANUAL_SQL)
+        return
+    if version == 3:
+        _apply(connection, MANUAL_SQL)
         return
     if version != SCHEMA_VERSION:
         raise StorageError(f"unsupported database version: {version}")

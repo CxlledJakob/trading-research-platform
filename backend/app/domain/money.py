@@ -1,8 +1,8 @@
 """Money in a single currency.
 
-V1 prices and accounts a single instrument in that instrument's currency.
-There is no conversion between currencies. Multi-asset portfolio conversion
-is outside V1.
+An amount does not convert itself, and two amounts of different currencies
+cannot be added. The manual portfolio converts into euro before it changes
+cash. A backtest stays in the instrument currency.
 """
 
 from __future__ import annotations

@@ -11,6 +11,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.application.manual import BookView, PositionView, RateView
 from app.application.research import (
     AssetView,
     BacktestInput,
@@ -28,6 +29,7 @@ from app.domain.analysis.engine import Analysis
 from app.domain.execution.costs import CostProfile
 from app.domain.money import Money
 from app.domain.performance.report import EquityPoint, JournalEntry, TradeMetrics
+from app.domain.portfolio.manual import BookTrade
 from app.domain.quantity import Quantity
 from app.domain.watchlist import Watchlist
 
@@ -554,3 +556,114 @@ def _decimal(value: Decimal | None) -> str | None:
 
 def _required_decimal(value: Decimal) -> str:
     return format(value, "f")
+
+
+class RateRequest(BaseModel):
+    """One undated euro rate. EUR itself cannot be changed."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    currency: str
+    eur_per_unit: str
+
+
+class TradeRequest(BaseModel):
+    """One manual buy or sell. The price uses the asset currency."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    asset_id: str
+    side: Literal["buy", "sell"]
+    quantity: str
+    price: str
+    fee: str = "0"
+
+
+class RateResponse(BaseModel):
+    currency: str
+    eur_per_unit: str
+
+
+class PositionResponse(BaseModel):
+    asset_id: str
+    symbol: str
+    name: str
+    currency: str
+    quantity: str
+    average: str
+    last: str | None
+    value: str | None
+    value_eur: str | None
+    unrealized_eur: str | None
+
+
+class ManualTradeResponse(BaseModel):
+    trade_id: str
+    asset_id: str
+    side: str
+    quantity: str
+    price: str
+    currency: str
+    fee: str
+    rate: str
+    cash_after: str
+    realized: str
+    traded_at: datetime
+
+
+class AccountResponse(BaseModel):
+    name: str
+    cash: str
+    total_eur: str | None
+    positions: list[PositionResponse]
+    trades: list[ManualTradeResponse]
+    rates: list[RateResponse]
+
+
+def rate_response(view: RateView) -> RateResponse:
+    return RateResponse(
+        currency=view.currency,
+        eur_per_unit=_required_decimal(view.eur_per_unit),
+    )
+
+
+def account_response(view: BookView) -> AccountResponse:
+    return AccountResponse(
+        name=view.name,
+        cash=_money(view.cash),
+        total_eur=_optional_money(view.total_eur),
+        positions=[_position(item) for item in view.positions],
+        trades=[_manual_trade(item) for item in view.trades],
+        rates=[rate_response(item) for item in view.rates],
+    )
+
+
+def _position(item: PositionView) -> PositionResponse:
+    return PositionResponse(
+        asset_id=item.asset.asset_id.value,
+        symbol=item.asset.symbol,
+        name=item.asset.name,
+        currency=item.asset.currency.code,
+        quantity=_quantity(item.quantity),
+        average=_money(item.average),
+        last=_optional_money(item.last),
+        value=_optional_money(item.value),
+        value_eur=_optional_money(item.value_eur),
+        unrealized_eur=_optional_money(item.unrealized_eur),
+    )
+
+
+def _manual_trade(item: BookTrade) -> ManualTradeResponse:
+    return ManualTradeResponse(
+        trade_id=item.trade_id,
+        asset_id=item.asset_id.value,
+        side=item.side.value,
+        quantity=_quantity(item.quantity),
+        price=_money(item.price),
+        currency=item.price.currency.code,
+        fee=_money(item.fee),
+        rate=_required_decimal(item.rate),
+        cash_after=_money(item.cash_after),
+        realized=_money(item.realized),
+        traded_at=item.traded_at,
+    )

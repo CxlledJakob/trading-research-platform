@@ -1,7 +1,7 @@
 # Trading Research Platform
 
 Lokale Entwicklungsbasis für eine professionelle Trading-Research-Plattform.
-Dieses Repository steht auf WP0 bis WP16: Baseline, Provider-Nachweis, Core Domain, Speicher, Provider-Adapter, Data-Update-Manager, Analysis Engine, Execution, Portfolio, Backtest, Strategy API, Ergebnisse, FastAPI, React-Shell, Chart, Watchlist und Backtest-Seite.
+Dieses Repository steht auf WP0 bis WP17: Baseline, Provider-Nachweis, Core Domain, Speicher, Provider-Adapter, Data-Update-Manager, Analysis Engine, Execution, Portfolio, Backtest, Strategy API, Ergebnisse, FastAPI, React-Shell, Chart, Watchlist, Backtest-Seite und manuelles Portfolio.
 
 Zielplattform von V1 ist Windows, ein einzelner Nutzer, lokal. Die Befehle unten sind dieselben unter Windows, macOS und Linux.
 
@@ -107,11 +107,11 @@ uv run uvicorn app.api.app:create_default_app --factory --host 127.0.0.1 --port 
 
 Danach zeigt `http://127.0.0.1:8000/docs` die Endpunkte. Der Server öffnet `data/` im Repository. `TRP_DATA_DIR` setzt ein anderes Verzeichnis.
 
-`GET /assets` und `GET /assets/{id}` lesen die Stammdaten. `GET /assets/{id}/bars` und `GET /assets/{id}/analysis` lesen die gespeicherte Serie im Adjustment des Asset-Typs und berechnen SMA, RSI und MACD. `GET /strategies` nennt `sma_cross` und `protected_entry`. `GET /cost-profiles?currency=EUR` nennt die Profile `zero`, `trade_republic` und `ing`. `POST /backtests` führt eine dieser Strategien auf den gespeicherten Daily-Bars aus, legt Lauf, Journal, Equity und Ablehnungen in SQLite ab und schreibt die drei CSVs nach `data/exports/`. `GET /backtests` listet die Läufe, `GET /backtests/{run_id}` liest einen Lauf vollständig. Watchlist, Alerts und Paper Trading folgen in späteren Workpackages. Das Datenupdate bleibt `python -m scripts.run_data_update`.
+`GET /assets` und `GET /assets/{id}` lesen die Stammdaten. `GET /assets/{id}/bars` und `GET /assets/{id}/analysis` lesen die gespeicherte Serie im Adjustment des Asset-Typs und berechnen SMA, RSI und MACD. `GET /strategies` nennt `sma_cross` und `protected_entry`. `GET /cost-profiles?currency=EUR` nennt die Profile `zero`, `trade_republic` und `ing`. `POST /backtests` führt eine dieser Strategien auf den gespeicherten Daily-Bars aus, legt Lauf, Journal, Equity und Ablehnungen in SQLite ab und schreibt die drei CSVs nach `data/exports/`. `GET /backtests` listet die Läufe, `GET /backtests/{run_id}` liest einen Lauf vollständig. `GET /watchlist` zeigt die gespeicherten Assets. `GET /accounts/portfolio` und `GET /accounts/paper` lesen die manuellen Konten, `POST /accounts/{name}/trades` bucht einen Trade. `GET /fx-rates` und `POST /fx-rates` speichern den Euro-Kurs je Währung. Alerts folgen. Das Datenupdate bleibt `python -m scripts.run_data_update`.
 
 ## WP13 React-Shell
 
-Die Oberfläche liegt unter `frontend/`. Navigation und API-Client sind da. Die acht Seiten Dashboard, Watchlist, Chart, Backtesting, Portfolio, Paper Trading, Alerts und Einstellungen sind erreichbar und zeigen noch ihren späteren Inhalt an. Beschriftungen sind deutsch. Fachliche Berechnungen bleiben im Backend.
+Die Oberfläche liegt unter `frontend/`. Navigation und API-Client sind da. Dashboard, Alerts und Einstellungen sind erreichbar und zeigen noch ihren späteren Inhalt an. Beschriftungen sind deutsch. Fachliche Berechnungen bleiben im Backend.
 
 Im Verzeichnis `frontend`:
 
@@ -135,6 +135,10 @@ Die Watchlist ist eine Tabelle der gespeicherten Assets. Jede Zeile zeigt Kurs, 
 ## WP16 Backtest-Seite
 
 Die Backtest-Seite konfiguriert einen Lauf auf einem Asset und zeigt das Ergebnis auf derselben Seite. Wählbar sind die registrierten Strategien, die vier V1-Größen, Compounding und ein Kostenprofil oder eigene Kosten. Die Historie lädt einen gespeicherten Lauf. Dazu gehören Kennzahlen, Equity, Journal und die drei CSV-Dateien. Der Daily-Chart dieses Laufs zeigt Kauf, Verkauf, Stop und Ziel. Ein Trail bleibt der gespeicherte Abstand. Die Chart-Seite selbst zeigt keine Trades.
+
+## WP17 Portfolio und Paper Trading
+
+Portfolio und Paper Trading sind zwei getrennte manuelle Konten. Jedes startet mit 10.000 €. Ein Kauf oder Verkauf bucht den Betrag in Euro. Für eine andere Währung gilt ein gespeicherter Euro-Kurs je Einheit. Der Kurs hat kein Datum und kommt von keinem Anbieter. Euro bleibt 1. Eine spätere Kursänderung bewertet offene Positionen neu und schreibt alte Buchungen nicht um. Der letzte Daily-Kurs ist der Marktkurs der Position. Der Backtest bleibt in der Währung des Wertpapiers.
 
 ## Qualitätsprüfung
 
@@ -169,4 +173,4 @@ Die verbindlichen Dokumente der Version 2.0 liegen unter `docs/source/`.
 
 ## Umfang von WP0
 
-WP0 liefert die Werkzeugkette, die Ordnerstruktur, Logging, die lokale Konfiguration und einen Smoke-Test. Die Core-Domain-Typen aus WP2 liegen unter `backend/app/domain/`. SQLite und Parquet aus WP3 liegen unter `backend/app/infrastructure/storage/`. Die Provider-Adapter aus WP4 liegen unter `backend/app/infrastructure/providers/`. Der Data-Update-Manager aus WP5 liegt unter `backend/app/application/data_update.py`. Die Analysis Engine aus WP6 liegt unter `backend/app/domain/analysis/`. Orders und Fills aus WP7 liegen unter `backend/app/domain/orders/`, Kosten und Fill-Preise unter `backend/app/domain/execution/`. Das Portfolio aus WP8 liegt unter `backend/app/domain/portfolio/`. Der Backtest aus WP9 liegt unter `backend/app/domain/backtesting/`. Die Strategy API aus WP10 liegt unter `backend/app/domain/strategy/`. Die Ergebnisauswertung aus WP11 liegt unter `backend/app/domain/performance/`. Die FastAPI-Use-Cases aus WP12 liegen unter `backend/app/application/` und `backend/app/api/`. Die React-Shell aus WP13 liegt unter `frontend/`. Der Chart aus WP14 liegt unter `frontend/src/features/chart/`. Die Watchlist aus WP15 liegt unter `frontend/src/features/watchlist/` und `backend/app/domain/watchlist/`. Die Backtest-Seite aus WP16 liegt unter `frontend/src/features/backtest/`. Portfolio und Paper Trading folgen in den nächsten Workpackages.
+WP0 liefert die Werkzeugkette, die Ordnerstruktur, Logging, die lokale Konfiguration und einen Smoke-Test. Die Core-Domain-Typen aus WP2 liegen unter `backend/app/domain/`. SQLite und Parquet aus WP3 liegen unter `backend/app/infrastructure/storage/`. Die Provider-Adapter aus WP4 liegen unter `backend/app/infrastructure/providers/`. Der Data-Update-Manager aus WP5 liegt unter `backend/app/application/data_update.py`. Die Analysis Engine aus WP6 liegt unter `backend/app/domain/analysis/`. Orders und Fills aus WP7 liegen unter `backend/app/domain/orders/`, Kosten und Fill-Preise unter `backend/app/domain/execution/`. Das Portfolio aus WP8 liegt unter `backend/app/domain/portfolio/`. Der Backtest aus WP9 liegt unter `backend/app/domain/backtesting/`. Die Strategy API aus WP10 liegt unter `backend/app/domain/strategy/`. Die Ergebnisauswertung aus WP11 liegt unter `backend/app/domain/performance/`. Die FastAPI-Use-Cases aus WP12 liegen unter `backend/app/application/` und `backend/app/api/`. Die React-Shell aus WP13 liegt unter `frontend/`. Der Chart aus WP14 liegt unter `frontend/src/features/chart/`. Die Watchlist aus WP15 liegt unter `frontend/src/features/watchlist/` und `backend/app/domain/watchlist/`. Die Backtest-Seite aus WP16 liegt unter `frontend/src/features/backtest/`. Die manuellen Konten aus WP17 liegen unter `backend/app/domain/portfolio/manual.py` und `frontend/src/features/accounts/`.

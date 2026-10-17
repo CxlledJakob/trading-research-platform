@@ -12,7 +12,7 @@ from app.domain.market_data.bar import Adjustment, Bar, Timeframe
 from app.domain.money import Currency, Money
 from app.domain.quantity import Quantity
 from app.infrastructure.storage import StorageError, open_storage
-from app.infrastructure.storage.schema import SCHEMA_SQL, SERIES_UPDATES_SQL
+from app.infrastructure.storage.schema import RUNS_SQL, SCHEMA_SQL, SERIES_UPDATES_SQL
 
 
 def _asset(symbol: str = "AAPL", currency: str = "USD") -> Asset:
@@ -276,7 +276,7 @@ def test_version_1_database_gains_the_update_log(tmp_path) -> None:
     ).fetchone()
     connection.close()
 
-    assert version == 3
+    assert version == 4
     assert table is not None
     assert runs is not None
 
@@ -298,8 +298,33 @@ def test_version_2_database_gains_the_run_tables(tmp_path) -> None:
     ).fetchone()
     connection.close()
 
-    assert version == 3
+    assert version == 4
     assert table is not None
+
+
+def test_version_3_database_gains_the_manual_accounts(tmp_path) -> None:
+    path = tmp_path / "platform.sqlite"
+    connection = sqlite3.connect(path)
+    connection.executescript(SCHEMA_SQL + SERIES_UPDATES_SQL + RUNS_SQL)
+    connection.execute("PRAGMA user_version = 3")
+    connection.commit()
+    connection.close()
+
+    with open_storage(tmp_path):
+        pass
+    connection = sqlite3.connect(path)
+    version = connection.execute("PRAGMA user_version").fetchone()[0]
+    cash = connection.execute(
+        "SELECT cash FROM manual_accounts WHERE name = 'portfolio'"
+    ).fetchone()
+    rate = connection.execute(
+        "SELECT eur_per_unit FROM fx_rates WHERE currency = 'EUR'"
+    ).fetchone()
+    connection.close()
+
+    assert version == 4
+    assert cash[0] == "10000"
+    assert rate[0] == "1"
 
 
 def test_unsupported_database_version_is_rejected(tmp_path) -> None:

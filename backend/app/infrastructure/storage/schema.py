@@ -1,6 +1,6 @@
 """SQLite schema for asset master data, provider mappings, and update state."""
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 SCHEMA_SQL = """
 CREATE TABLE assets (
@@ -135,4 +135,46 @@ CREATE TABLE backtest_rejections (
     message TEXT NOT NULL,
     PRIMARY KEY (run_id, position)
 );
+"""
+
+MANUAL_SQL = """
+CREATE TABLE fx_rates (
+    currency TEXT PRIMARY KEY CHECK (length(currency) = 3),
+    eur_per_unit TEXT NOT NULL
+);
+
+CREATE TABLE manual_accounts (
+    name TEXT PRIMARY KEY CHECK (name IN ('portfolio', 'paper')),
+    cash TEXT NOT NULL
+);
+
+CREATE TABLE manual_lots (
+    account TEXT NOT NULL REFERENCES manual_accounts(name),
+    position INTEGER NOT NULL CHECK (position >= 0),
+    asset_id TEXT NOT NULL REFERENCES assets(asset_id),
+    quantity TEXT NOT NULL,
+    price TEXT NOT NULL,
+    price_currency TEXT NOT NULL,
+    opened_at TEXT NOT NULL,
+    PRIMARY KEY (account, position)
+);
+
+CREATE TABLE manual_trades (
+    trade_id TEXT PRIMARY KEY,
+    account TEXT NOT NULL REFERENCES manual_accounts(name),
+    asset_id TEXT NOT NULL REFERENCES assets(asset_id),
+    side TEXT NOT NULL CHECK (side IN ('buy', 'sell')),
+    quantity TEXT NOT NULL,
+    price TEXT NOT NULL,
+    price_currency TEXT NOT NULL,
+    fee TEXT NOT NULL,
+    rate TEXT NOT NULL,
+    cash_after TEXT NOT NULL,
+    realized TEXT NOT NULL,
+    traded_at TEXT NOT NULL
+);
+
+INSERT INTO fx_rates (currency, eur_per_unit) VALUES ('EUR', '1');
+INSERT INTO manual_accounts (name, cash)
+VALUES ('portfolio', '10000'), ('paper', '10000');
 """
