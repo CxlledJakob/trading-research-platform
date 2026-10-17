@@ -3,20 +3,32 @@ import {
   ColorType,
   HistogramSeries,
   LineSeries,
+  LineStyle,
   createChart,
+  createSeriesMarkers,
   type Time,
 } from "lightweight-charts";
 import { useEffect, useRef } from "react";
 
 import type { Timeframe } from "../../services/market";
-import type { ChartModel } from "./chartData";
+import type { ChartMarker, ChartModel, PriceLine } from "./chartData";
 
 type PriceChartProps = {
   model: ChartModel;
   timeframe: Timeframe;
+  markers?: ChartMarker[];
+  priceLines?: PriceLine[];
 };
 
-export function PriceChart({ model, timeframe }: PriceChartProps) {
+const NO_MARKERS: ChartMarker[] = [];
+const NO_LINES: PriceLine[] = [];
+
+export function PriceChart({
+  model,
+  timeframe,
+  markers = NO_MARKERS,
+  priceLines = NO_LINES,
+}: PriceChartProps) {
   const container = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -69,13 +81,24 @@ export function PriceChart({ model, timeframe }: PriceChartProps) {
     macd.setData(model.macd);
     macdSignal.setData(model.macdSignal);
     histogram.setData(model.macdHistogram);
+    createSeriesMarkers(candles, markers);
+    for (const priceLine of priceLines) {
+      candles.createPriceLine({
+        price: priceLine.price,
+        color: priceLine.color,
+        lineWidth: 1,
+        lineStyle: LineStyle.Dashed,
+        axisLabelVisible: true,
+        title: priceLine.title,
+      });
+    }
     const panes = chart.panes();
     panes[0]?.setStretchFactor(3);
     panes[1]?.setStretchFactor(1);
     panes[2]?.setStretchFactor(1);
     chart.timeScale().fitContent();
     return () => chart.remove();
-  }, [model, timeframe]);
+  }, [model, timeframe, markers, priceLines]);
 
   return <div ref={container} className="price-chart" role="img" aria-label="Kurschart" />;
 }

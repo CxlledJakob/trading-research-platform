@@ -14,7 +14,7 @@ from pathlib import Path
 
 from fastapi import APIRouter, Depends, FastAPI, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from app.api.dto import (
@@ -157,6 +157,13 @@ def _router() -> APIRouter:
         run_id: str, research: Research = Depends(_research)
     ) -> RunDetailResponse:
         return run_detail_response(research.get_run(run_id))
+
+    @router.get("/backtests/{run_id}/csv/{kind}")
+    def download_backtest_csv(
+        run_id: str, kind: str, research: Research = Depends(_research)
+    ) -> FileResponse:
+        path = research.csv_file(run_id, kind)
+        return FileResponse(path, media_type="text/csv", filename=path.name)
 
     return router
 

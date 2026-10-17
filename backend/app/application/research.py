@@ -222,6 +222,21 @@ class Research:
             raise NotFound("backtest run does not exist")
         return stored
 
+    def csv_file(self, run_id: str, kind: str) -> Path:
+        stored = self.get_run(run_id)
+        relative = {
+            "summary": stored.summary.csv_summary,
+            "journal": stored.summary.csv_journal,
+            "equity": stored.summary.csv_equity,
+        }.get(kind)
+        if relative is None:
+            raise InvalidRequest("unknown csv")
+        root = self._storage.root.resolve()
+        path = (root / relative).resolve()
+        if not path.is_relative_to(root) or path.suffix != ".csv" or not path.is_file():
+            raise NotFound("csv does not exist")
+        return path
+
     def _view(self, asset: Asset) -> AssetView:
         return AssetView(asset, self._storage.mappings.list_for_asset(asset.asset_id))
 

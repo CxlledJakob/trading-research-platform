@@ -23,6 +23,20 @@ export type HistogramPoint = {
   color: string;
 };
 
+export type ChartMarker = {
+  time: ChartTime;
+  position: "aboveBar" | "belowBar";
+  shape: "arrowUp" | "arrowDown";
+  color: string;
+  text: string;
+};
+
+export type PriceLine = {
+  price: number;
+  color: string;
+  title: string;
+};
+
 export type ChartModel = {
   candles: CandlePoint[];
   sma50: LinePoint[];

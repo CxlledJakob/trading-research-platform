@@ -89,6 +89,10 @@ def test_research_api_runs_a_backtest_and_keeps_it(tmp_path) -> None:
         listed = client.get("/backtests").json()
         assert listed[0]["run_id"] == run_id
         assert listed[0]["csv_summary"].startswith("exports/")
+        downloaded = client.get(f"/backtests/{run_id}/csv/summary")
+        assert downloaded.status_code == 200
+        assert "net_profit" in downloaded.text
+        assert client.get(f"/backtests/{run_id}/csv/nope").status_code == 422
         mixed = client.post(
             "/backtests",
             json={

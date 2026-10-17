@@ -1,0 +1,136 @@
+.backtest-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+  align-items: end;
+  margin: 16px 0;
+}
+
+.backtest-form label,
+.run-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.backtest-form select,
+.backtest-form input,
+.run-picker select,
+.backtest-form button {
+  min-width: 10rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--text);
+  padding: 6px 8px;
+}
+
+.backtest-form .check {
+  flex-direction: row;
+  align-items: center;
+  min-height: 2rem;
+}
+
+.backtest-form button {
+  cursor: pointer;
+}
+
+.backtest-form button:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+
+.run-picker {
+  max-width: 42rem;
+}
+
+.backtest-message,
+.backtest-note {
+  color: var(--muted);
+  margin: 8px 0;
+}
+
+.backtest-result h2 {
+  margin: 22px 0 8px;
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+  gap: 12px 18px;
+  margin: 18px 0 8px;
+}
+
+.metrics div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.metrics dt {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.metrics dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.equity-chart {
+  height: 220px;
+}
+
+.backtest-chart .price-chart {
+  height: 520px;
+}
+
+.journal-scroll {
+  overflow-x: auto;
+}
+
+.journal-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.journal-table th,
+.journal-table td {
+  border-bottom: 1px solid var(--line);
+  padding: 8px 10px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.journal-table th:first-child,
+.journal-table td:first-child,
+.journal-table th:nth-child(3),
+.journal-table td:nth-child(3),
+.journal-table th:nth-child(6),
+.journal-table td:nth-child(6) {
+  text-align: left;
+}
+
+.journal-table th {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.csv-links {
+  display: flex;
+  gap: 16px;
+  margin: 14px 0;
+}
+
+.csv-links a {
+  color: var(--accent);
+}
+
+.rejections {
+  color: #f0aaa4;
+}
