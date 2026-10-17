@@ -1,7 +1,7 @@
 # Trading Research Platform
 
 Lokale Entwicklungsbasis für eine professionelle Trading-Research-Plattform.
-Dieses Repository steht auf WP0 bis WP13: Baseline, Provider-Nachweis, Core Domain, Speicher, Provider-Adapter, Data-Update-Manager, Analysis Engine, Execution, Portfolio, Backtest, Strategy API, Ergebnisse, FastAPI und React-Shell.
+Dieses Repository steht auf WP0 bis WP14: Baseline, Provider-Nachweis, Core Domain, Speicher, Provider-Adapter, Data-Update-Manager, Analysis Engine, Execution, Portfolio, Backtest, Strategy API, Ergebnisse, FastAPI, React-Shell und Chart.
 
 Zielplattform von V1 ist Windows, ein einzelner Nutzer, lokal. Die Befehle unten sind dieselben unter Windows, macOS und Linux.
 
@@ -122,6 +122,12 @@ npm run dev
 
 Die Seite liegt auf `http://127.0.0.1:5173` und spricht die API auf `http://127.0.0.1:8000` an. In der Leiste steht, ob die API antwortet. `VITE_API_BASE` setzt eine andere API-Adresse.
 
+## WP14 Chart
+
+Die Chart-Seite lädt Kerzen und die Indikatoren aus der API. SMA 50, SMA 100 und SMA 200 liegen auf dem Kurs. RSI und MACD liegen darunter. Zeitraum, Zoom und Verschieben übernimmt der Chart. Daily und 4 Stunden sind wählbar. Die Zeitachse zeigt die gespeicherte UTC-Zeit. Eine Tageskerze bleibt auf dem Datum ihrer Sitzungsmarke. Trades, Stop und Ziel folgen auf der Backtest-Seite und werden dort aus der Laufhistorie gewählt.
+
+Im Repository-Root legt `python -m scripts.seed_demo_chart` eine inaktive Serie `DEMO` nach `data/`. Das ist eine feste synthetische Kursreihe, kein Marktkurs und nicht die Starterliste. Ein Datenupdate überspringt sie.
+
 ## Qualitätsprüfung
 
 Im Repository-Root:
@@ -155,4 +161,4 @@ Die verbindlichen Dokumente der Version 2.0 liegen unter `docs/source/`.
 
 ## Umfang von WP0
 
-WP0 liefert die Werkzeugkette, die Ordnerstruktur, Logging, die lokale Konfiguration und einen Smoke-Test. Die Core-Domain-Typen aus WP2 liegen unter `backend/app/domain/`. SQLite und Parquet aus WP3 liegen unter `backend/app/infrastructure/storage/`. Die Provider-Adapter aus WP4 liegen unter `backend/app/infrastructure/providers/`. Der Data-Update-Manager aus WP5 liegt unter `backend/app/application/data_update.py`. Die Analysis Engine aus WP6 liegt unter `backend/app/domain/analysis/`. Orders und Fills aus WP7 liegen unter `backend/app/domain/orders/`, Kosten und Fill-Preise unter `backend/app/domain/execution/`. Das Portfolio aus WP8 liegt unter `backend/app/domain/portfolio/`. Der Backtest aus WP9 liegt unter `backend/app/domain/backtesting/`. Die Strategy API aus WP10 liegt unter `backend/app/domain/strategy/`. Die Ergebnisauswertung aus WP11 liegt unter `backend/app/domain/performance/`. Die FastAPI-Use-Cases aus WP12 liegen unter `backend/app/application/` und `backend/app/api/`. Die React-Shell aus WP13 liegt unter `frontend/`. Chart, Watchlist und die Backtest-Seite folgen in den nächsten Workpackages.
+WP0 liefert die Werkzeugkette, die Ordnerstruktur, Logging, die lokale Konfiguration und einen Smoke-Test. Die Core-Domain-Typen aus WP2 liegen unter `backend/app/domain/`. SQLite und Parquet aus WP3 liegen unter `backend/app/infrastructure/storage/`. Die Provider-Adapter aus WP4 liegen unter `backend/app/infrastructure/providers/`. Der Data-Update-Manager aus WP5 liegt unter `backend/app/application/data_update.py`. Die Analysis Engine aus WP6 liegt unter `backend/app/domain/analysis/`. Orders und Fills aus WP7 liegen unter `backend/app/domain/orders/`, Kosten und Fill-Preise unter `backend/app/domain/execution/`. Das Portfolio aus WP8 liegt unter `backend/app/domain/portfolio/`. Der Backtest aus WP9 liegt unter `backend/app/domain/backtesting/`. Die Strategy API aus WP10 liegt unter `backend/app/domain/strategy/`. Die Ergebnisauswertung aus WP11 liegt unter `backend/app/domain/performance/`. Die FastAPI-Use-Cases aus WP12 liegen unter `backend/app/application/` und `backend/app/api/`. Die React-Shell aus WP13 liegt unter `frontend/`. Der Chart aus WP14 liegt unter `frontend/src/features/chart/`. Watchlist und die Backtest-Seite folgen in den nächsten Workpackages.

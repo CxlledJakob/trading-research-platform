@@ -1,0 +1,112 @@
+import type { Time, UTCTimestamp } from "lightweight-charts";
+
+import type { AnalysisPoint, BarPoint, Timeframe } from "../../services/market";
+
+export type ChartTime = Time;
+
+export type CandlePoint = {
+  time: ChartTime;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+};
+
+export type LinePoint = {
+  time: ChartTime;
+  value: number;
+};
+
+export type HistogramPoint = {
+  time: ChartTime;
+  value: number;
+  color: string;
+};
+
+export type ChartModel = {
+  candles: CandlePoint[];
+  sma50: LinePoint[];
+  sma100: LinePoint[];
+  sma200: LinePoint[];
+  rsi: LinePoint[];
+  macd: LinePoint[];
+  macdSignal: LinePoint[];
+  macdHistogram: HistogramPoint[];
+};
+
+const HISTOGRAM_UP = "#9dcea8";
+const HISTOGRAM_DOWN = "#d08b86";
+
+export function chartTime(timestamp: string, timeframe: Timeframe): ChartTime {
+  if (timeframe === "1day") {
+    return timestamp.slice(0, 10);
+  }
+  const millis = Date.parse(timestamp);
+  if (Number.isNaN(millis)) {
+    throw new Error("invalid timestamp");
+  }
+  return Math.floor(millis / 1000) as UTCTimestamp;
+}
+
+export function buildChartModel(
+  bars: readonly BarPoint[],
+  points: readonly AnalysisPoint[],
+  timeframe: Timeframe,
+): ChartModel {
+  const analysis = new Map(points.map((point) => [point.timestamp, point]));
+  const candles: CandlePoint[] = [];
+  const sma50: LinePoint[] = [];
+  const sma100: LinePoint[] = [];
+  const sma200: LinePoint[] = [];
+  const rsi: LinePoint[] = [];
+  const macd: LinePoint[] = [];
+  const macdSignal: LinePoint[] = [];
+  const macdHistogram: HistogramPoint[] = [];
+
+  for (const bar of bars) {
+    const time = chartTime(bar.timestamp, timeframe);
+    const open = numberOrNull(bar.open);
+    const high = numberOrNull(bar.high);
+    const low = numberOrNull(bar.low);
+    const close = numberOrNull(bar.close);
+    if (open === null || high === null || low === null || close === null) {
+      continue;
+    }
+    candles.push({ time, open, high, low, close });
+    const point = analysis.get(bar.timestamp);
+    if (!point) {
+      continue;
+    }
+    pushLine(sma50, time, point.sma_50);
+    pushLine(sma100, time, point.sma_100);
+    pushLine(sma200, time, point.sma_200);
+    pushLine(rsi, time, point.rsi);
+    pushLine(macd, time, point.macd);
+    pushLine(macdSignal, time, point.macd_signal);
+    const histogram = numberOrNull(point.macd_histogram);
+    if (histogram !== null) {
+      macdHistogram.push({
+        time,
+        value: histogram,
+        color: histogram < 0 ? HISTOGRAM_DOWN : HISTOGRAM_UP,
+      });
+    }
+  }
+
+  return { candles, sma50, sma100, sma200, rsi, macd, macdSignal, macdHistogram };
+}
+
+function pushLine(target: LinePoint[], time: ChartTime, value: string | null): void {
+  const parsed = numberOrNull(value);
+  if (parsed !== null) {
+    target.push({ time, value: parsed });
+  }
+}
+
+function numberOrNull(value: string | null): number | null {
+  if (value === null) {
+    return null;
+  }
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}

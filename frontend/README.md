@@ -26,4 +26,4 @@ npm test
 npm run build
 ```
 
-Charts nutzen später TradingView Lightweight Charts.
+Der Chart nutzt TradingView Lightweight Charts. SMA, RSI und MACD kommen aus der API.
