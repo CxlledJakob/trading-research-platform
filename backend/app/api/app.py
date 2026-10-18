@@ -7,12 +7,14 @@ one machine.
 from __future__ import annotations
 
 import asyncio
+import logging
 import os
 from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, FastAPI, Query, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
@@ -54,6 +56,7 @@ from app.application.alerts import AlertBook
 from app.application.errors import InvalidRequest, NotFound
 from app.application.manual import ManualBooks
 from app.application.research import Research
+from app.infrastructure.logging import configure_logging
 from app.infrastructure.storage import open_storage
 from app.infrastructure.storage.store import Storage
 
@@ -61,6 +64,7 @@ _LOCAL_ORIGINS = (
     "http://127.0.0.1:5173",
     "http://localhost:5173",
 )
+_LOG = logging.getLogger("app.api")
 
 
 def create_app(storage: Storage) -> FastAPI:
@@ -68,6 +72,8 @@ def create_app(storage: Storage) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
+        configure_logging()
+        _LOG.info("api ready")
         yield
         app.state.storage.close()
 
@@ -83,6 +89,8 @@ def create_app(storage: Storage) -> FastAPI:
     app.add_middleware(_OneDatabaseUser)
     app.add_exception_handler(NotFound, _not_found)
     app.add_exception_handler(InvalidRequest, _invalid)
+    app.add_exception_handler(RequestValidationError, _validation)
+    app.add_exception_handler(Exception, _unexpected)
     app.include_router(_router())
     return app
 
@@ -269,9 +277,49 @@ def _alerts(request: Request) -> AlertBook:
     return AlertBook(request.app.state.storage)
 
 
-def _not_found(_request: Request, exc: Exception) -> JSONResponse:
+def _not_found(request: Request, exc: Exception) -> JSONResponse:
+    _LOG.info(
+        "not found method=%s path=%s detail=%s", request.method, request.url.path, exc
+    )
     return JSONResponse(status_code=404, content={"detail": str(exc)})
 
 
-def _invalid(_request: Request, exc: Exception) -> JSONResponse:
+def _invalid(request: Request, exc: Exception) -> JSONResponse:
+    _LOG.warning(
+        "rejected method=%s path=%s detail=%s", request.method, request.url.path, exc
+    )
     return JSONResponse(status_code=422, content={"detail": str(exc)})
+
+
+def _validation(request: Request, exc: Exception) -> JSONResponse:
+    detail = _validation_detail(exc)
+    _LOG.warning(
+        "rejected method=%s path=%s detail=%s", request.method, request.url.path, detail
+    )
+    return JSONResponse(status_code=422, content={"detail": detail})
+
+
+def _unexpected(request: Request, exc: Exception) -> JSONResponse:
+    _LOG.error(
+        "request failed method=%s path=%s",
+        request.method,
+        request.url.path,
+        exc_info=exc,
+    )
+    return JSONResponse(status_code=500, content={"detail": "Interner Fehler."})
+
+
+def _validation_detail(exc: Exception) -> str:
+    errors = getattr(exc, "errors", None)
+    if not callable(errors):
+        return "Die Anfrage ist ungültig."
+    parts: list[str] = []
+    for error in errors():
+        location = ".".join(
+            str(item) for item in error.get("loc", ()) if item != "body"
+        )
+        message = str(error.get("msg", "invalid"))
+        parts.append(f"{location}: {message}" if location else message)
+    if not parts:
+        return "Die Anfrage ist ungültig."
+    return "; ".join(parts)

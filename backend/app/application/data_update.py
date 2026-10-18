@@ -7,6 +7,7 @@ bars stay as stored. A different provider is not written over the series.
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable, Sequence
 from datetime import datetime, timezone
 from typing import Protocol
@@ -23,6 +24,7 @@ UPDATED = "updated"
 FAILED = "failed"
 SKIPPED = "skipped"
 _TIMEFRAMES = (Timeframe.DAILY, Timeframe.H4)
+_LOG = logging.getLogger("app.data_update")
 
 
 class SeriesFetcher(Protocol):
@@ -69,6 +71,13 @@ class DataUpdater:
             updated_at = _clock(self._clock)
             return self._update_series(asset, timeframe, updated_at)
         except Exception as exc:
+            message = _error_text(exc)
+            _LOG.warning(
+                "update failed asset=%s timeframe=%s error=%s",
+                asset.asset_id.value,
+                timeframe.value,
+                message,
+            )
             record = _record(
                 asset,
                 timeframe,
@@ -77,7 +86,7 @@ class DataUpdater:
                 updated_at=updated_at,
                 bar_count=0,
                 status=FAILED,
-                error=_error_text(exc),
+                error=message,
             )
             self._storage.updates.save(record)
             return record
