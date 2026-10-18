@@ -13,6 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.application.alerts import AlertSnapshot, ConditionInput
 from app.application.manual import BookView, PositionView, RateView
+from app.application.overview import Overview, SettingsView, UpdateReport
 from app.application.research import (
     AssetView,
     BacktestInput,
@@ -35,6 +36,7 @@ from app.domain.performance.report import EquityPoint, JournalEntry, TradeMetric
 from app.domain.portfolio.manual import BookTrade
 from app.domain.quantity import Quantity
 from app.domain.watchlist import Watchlist
+from app.infrastructure.storage.updates import SeriesUpdate
 
 
 class ParametersRequest(BaseModel):
@@ -767,4 +769,140 @@ def _alert_condition(condition: Condition) -> AlertConditionResponse:
         operator=condition.operator.value,
         right_value=format(condition.right, "f"),
         right_field=None,
+    )
+
+
+class DashboardAssetResponse(BaseModel):
+    asset_id: str
+    symbol: str
+    name: str
+    currency: str
+
+
+class DashboardRunResponse(BaseModel):
+    run_id: str
+    symbol: str
+    strategy_name: str
+    net_profit: str
+    currency: str
+    created_at: datetime
+
+
+class DashboardEventResponse(BaseModel):
+    event_id: str
+    rule_name: str
+    symbol: str
+    bar_time: datetime
+
+
+class DashboardResponse(BaseModel):
+    asset_count: int
+    portfolio_cash: str
+    paper_cash: str
+    relevant: list[DashboardAssetResponse]
+    runs: list[DashboardRunResponse]
+    events: list[DashboardEventResponse]
+
+
+class ProviderStatusResponse(BaseModel):
+    name: str
+    configured: bool
+    mappings: int
+
+
+class UpdateStatusResponse(BaseModel):
+    asset_id: str
+    timeframe: str
+    status: str
+    bar_count: int
+    error: str
+    updated_at: datetime
+
+
+class SettingsResponse(BaseModel):
+    providers: list[ProviderStatusResponse]
+    updates: list[UpdateStatusResponse]
+    updated: int
+    failed: int
+    skipped: int
+
+
+class UpdateReportResponse(BaseModel):
+    updated: int
+    failed: int
+    skipped: int
+    failures: list[UpdateStatusResponse]
+
+
+def dashboard_response(view: Overview) -> DashboardResponse:
+    return DashboardResponse(
+        asset_count=view.asset_count,
+        portfolio_cash=_money(view.portfolio_cash),
+        paper_cash=_money(view.paper_cash),
+        relevant=[
+            DashboardAssetResponse(
+                asset_id=asset.asset_id.value,
+                symbol=asset.symbol,
+                name=asset.name,
+                currency=asset.currency.code,
+            )
+            for asset in view.relevant
+        ],
+        runs=[
+            DashboardRunResponse(
+                run_id=item.run_id,
+                symbol=item.symbol,
+                strategy_name=item.strategy_name,
+                net_profit=_money(item.net_profit),
+                currency=item.net_profit.currency.code,
+                created_at=item.created_at,
+            )
+            for item in view.runs
+        ],
+        events=[
+            DashboardEventResponse(
+                event_id=item.event_id,
+                rule_name=item.rule_name,
+                symbol=item.symbol,
+                bar_time=item.bar_time,
+            )
+            for item in view.events
+        ],
+    )
+
+
+def settings_response(view: SettingsView) -> SettingsResponse:
+    return SettingsResponse(
+        providers=[
+            ProviderStatusResponse(
+                name=item.name,
+                configured=item.configured,
+                mappings=item.mappings,
+            )
+            for item in view.providers
+        ],
+        updates=[_update_status(item) for item in view.updates],
+        updated=view.updated,
+        failed=view.failed,
+        skipped=view.skipped,
+    )
+
+
+def update_report_response(report: UpdateReport) -> UpdateReportResponse:
+    return UpdateReportResponse(
+        updated=report.updated,
+        failed=report.failed,
+        skipped=report.skipped,
+        failures=[_update_status(item) for item in report.failures],
+    )
+
+
+def _update_status(item: SeriesUpdate) -> UpdateStatusResponse:
+    return UpdateStatusResponse(
+        asset_id=item.asset_id.value,
+        timeframe=item.timeframe.value,
+        status=item.status,
+        bar_count=item.bar_count,
+        error=item.error,
+        updated_at=item.updated_at,
     )

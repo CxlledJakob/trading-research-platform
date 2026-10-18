@@ -30,13 +30,16 @@ from app.api.dto import (
     BacktestRequest,
     BarSeriesResponse,
     CostProfileResponse,
+    DashboardResponse,
     HealthResponse,
     RateRequest,
     RateResponse,
     RunDetailResponse,
     RunSummaryResponse,
+    SettingsResponse,
     StrategyResponse,
     TradeRequest,
+    UpdateReportResponse,
     WatchlistResponse,
     account_response,
     alert_event_response,
@@ -46,16 +49,21 @@ from app.api.dto import (
     asset_response,
     bars_response,
     cost_response,
+    dashboard_response,
     rate_response,
     run_detail_response,
     run_summary_response,
+    settings_response,
     strategy_response,
+    update_report_response,
     watchlist_response,
 )
 from app.application.alerts import AlertBook
 from app.application.errors import InvalidRequest, NotFound
 from app.application.manual import ManualBooks
+from app.application.overview import Workspace
 from app.application.research import Research
+from app.infrastructure.config import load_env_file
 from app.infrastructure.logging import configure_logging
 from app.infrastructure.storage import open_storage
 from app.infrastructure.storage.store import Storage
@@ -97,11 +105,10 @@ def create_app(storage: Storage) -> FastAPI:
 
 def create_default_app() -> FastAPI:
     """Open the repository ``data`` directory, or ``TRP_DATA_DIR`` when set."""
+    repo = Path(__file__).resolve().parents[3]
+    load_env_file(repo / ".env")
     override = os.environ.get("TRP_DATA_DIR", "").strip()
-    if override:
-        root = Path(override)
-    else:
-        root = Path(__file__).resolve().parents[3] / "data"
+    root = Path(override) if override else repo / "data"
     return create_app(open_storage(root))
 
 
@@ -243,6 +250,20 @@ def _router() -> APIRouter:
     ) -> list[AlertEventResponse]:
         return [alert_event_response(event) for event in alerts.evaluate()]
 
+    @router.get("/dashboard", response_model=DashboardResponse)
+    def get_dashboard(workspace: Workspace = Depends(_workspace)) -> DashboardResponse:
+        return dashboard_response(workspace.overview())
+
+    @router.get("/settings", response_model=SettingsResponse)
+    def get_settings(workspace: Workspace = Depends(_workspace)) -> SettingsResponse:
+        return settings_response(workspace.settings())
+
+    @router.post("/data-update", response_model=UpdateReportResponse)
+    def run_data_update(
+        workspace: Workspace = Depends(_workspace),
+    ) -> UpdateReportResponse:
+        return update_report_response(workspace.update())
+
     return router
 
 
@@ -275,6 +296,10 @@ def _books(request: Request) -> ManualBooks:
 
 def _alerts(request: Request) -> AlertBook:
     return AlertBook(request.app.state.storage)
+
+
+def _workspace(request: Request) -> Workspace:
+    return Workspace(request.app.state.storage)
 
 
 def _not_found(request: Request, exc: Exception) -> JSONResponse:

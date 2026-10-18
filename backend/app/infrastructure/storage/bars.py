@@ -9,10 +9,13 @@ from __future__ import annotations
 import os
 import re
 from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import datetime
+from decimal import Decimal
 from pathlib import Path
 
 import pyarrow as pa
+import pyarrow.compute as pc
 import pyarrow.parquet as pq
 
 from app.domain.ids import AssetId
@@ -21,6 +24,16 @@ from app.domain.market_data.time import to_utc
 from app.domain.money import Money
 from app.domain.quantity import Quantity
 from app.infrastructure.storage.errors import StorageError
+
+
+@dataclass(frozen=True, slots=True)
+class StoredCloses:
+    """Close prices of one stored series, without the other bar fields."""
+
+    currency: str
+    as_of: datetime | None
+    closes: tuple[Decimal, ...]
+
 
 _PATH_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
 _SCHEMA_KEY = b"trp_bar_schema"
@@ -150,6 +163,73 @@ class ParquetBarStore:
         if len(timestamps) != len(set(timestamps)):
             raise StorageError("stored series contains a duplicate timestamp")
         return tuple(sorted(bars, key=lambda bar: bar.timestamp))
+
+    def series_stamp(
+        self,
+        asset_id: AssetId,
+        timeframe: Timeframe,
+        adjustment: Adjustment,
+    ) -> tuple[int, int] | None:
+        """Return the file mtime and size, or None when the series is absent."""
+        path = _series_path(self._root, asset_id, timeframe, adjustment)
+        if not path.is_file():
+            return None
+        stat = path.stat()
+        return stat.st_mtime_ns, stat.st_size
+
+    def read_closes(
+        self,
+        asset_id: AssetId,
+        timeframe: Timeframe,
+        adjustment: Adjustment,
+    ) -> StoredCloses:
+        """Return the close column and the timestamp of the last bar.
+
+        A missing file is an empty series. The file is written in time order,
+        so the last row is the latest bar.
+        """
+        path = _series_path(self._root, asset_id, timeframe, adjustment)
+        if not path.is_file():
+            return StoredCloses("", None, ())
+        table = pq.read_table(
+            path,
+            columns=[
+                "asset_id",
+                "timeframe",
+                "adjustment",
+                "timestamp",
+                "close",
+                "currency",
+            ],
+        )
+        metadata = table.schema.metadata or {}
+        if metadata.get(_SCHEMA_KEY) != _SCHEMA_VERSION:
+            raise StorageError("unsupported bar file")
+        if table.num_rows == 0:
+            return StoredCloses("", None, ())
+        expected = {
+            "asset_id": asset_id.value,
+            "timeframe": timeframe.value,
+            "adjustment": adjustment.value,
+        }
+        for name, value in expected.items():
+            if not _column_equals(table.column(name), value):
+                raise StorageError("stored bar does not match its series file")
+        currencies = table.column("currency")
+        currency = currencies[0].as_py()
+        if not isinstance(currency, str) or not _column_equals(currencies, currency):
+            raise StorageError("ohlc prices must share one currency")
+        timestamp = table.column("timestamp")[-1].as_py()
+        if not isinstance(timestamp, datetime):
+            raise StorageError("stored timestamp is invalid")
+        closes = tuple(
+            Decimal(str(value)) for value in table.column("close").to_pylist()
+        )
+        return StoredCloses(currency, to_utc(timestamp), closes)
+
+
+def _column_equals(column: pa.ChunkedArray, value: str) -> bool:
+    return bool(pc.all(pc.equal(column, value)).as_py())
 
 
 def _require_one_series(bars: Sequence[Bar], sample: Bar) -> None:

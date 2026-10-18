@@ -47,6 +47,15 @@ class SqliteSymbolMappingRepository:
         ).fetchall()
         return tuple(_mapping_from_row(row) for row in rows)
 
+    def list_all(self) -> tuple[SymbolMapping, ...]:
+        rows = self._connection.execute(
+            """
+            SELECT * FROM symbol_mappings
+            ORDER BY asset_id, priority, provider, timeframe
+            """
+        ).fetchall()
+        return tuple(_mapping_from_row(row) for row in rows)
+
 
 def _parameters(mapping: SymbolMapping) -> tuple[object, ...]:
     market = mapping.market if mapping.market is not None else ""

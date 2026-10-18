@@ -9,6 +9,7 @@ An EMA starts at the simple average of its first period.
 from __future__ import annotations
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 from decimal import Decimal
 
 from app.domain.analysis.model import (
@@ -177,6 +178,30 @@ def _period(period: int) -> int:
     return period
 
 
+class _Ema:
+    """One running EMA. The seed is the simple average of the first period."""
+
+    def __init__(self, period: int) -> None:
+        self._period = period
+        self._weight = Decimal(2) / Decimal(period + 1)
+        self._count = 0
+        self._seed = Decimal(0)
+        self._value: Decimal | None = None
+
+    def update(self, value: Decimal) -> Decimal | None:
+        self._count += 1
+        if self._count < self._period:
+            self._seed += value
+            return None
+        if self._count == self._period:
+            self._value = (self._seed + value) / Decimal(self._period)
+            return self._value
+        if self._value is None:
+            return None
+        self._value = (value - self._value) * self._weight + self._value
+        return self._value
+
+
 def _ema(values: Sequence[Decimal], period: int) -> list[Decimal | None]:
     result: list[Decimal | None] = [None] * len(values)
     if len(values) < period:
@@ -217,6 +242,102 @@ def _rsi_value(avg_gain: Decimal, avg_loss: Decimal) -> Decimal:
         return Decimal(100)
     relative = avg_gain / avg_loss
     return Decimal(100) - (Decimal(100) / (Decimal(1) + relative))
+
+
+@dataclass(frozen=True, slots=True)
+class LastIndicators:
+    """The final bar of the V1 set. Earlier points are not stored."""
+
+    sma_50: Decimal | None
+    sma_100: Decimal | None
+    sma_200: Decimal | None
+    rsi: Decimal | None
+    macd: Decimal | None
+    macd_histogram: Decimal | None
+    trend: TrendState | None
+    versus_sma_200: Decimal | None
+
+
+def last_indicators(closes: Sequence[Decimal]) -> LastIndicators:
+    """Last SMA, RSI, MACD, trend, and SMA-200 side for one close series.
+
+    The values match the last point of :func:`sma`, :func:`rsi`, and
+    :func:`macd`. A watchlist row needs only that point.
+    """
+    if not closes:
+        return LastIndicators(None, None, None, None, None, None, None, None)
+    sma_50 = _last_sma(closes, 50)
+    sma_100 = _last_sma(closes, 100)
+    sma_200 = _last_sma(closes, 200)
+    macd_line, histogram = _last_macd(closes)
+    return LastIndicators(
+        sma_50,
+        sma_100,
+        sma_200,
+        _last_rsi(closes, RSI_PERIOD),
+        macd_line,
+        histogram,
+        _last_trend(sma_50, sma_200),
+        _last_side(closes[-1], sma_200),
+    )
+
+
+def _last_sma(closes: Sequence[Decimal], period: int) -> Decimal | None:
+    if len(closes) < period:
+        return None
+    return sum(closes[-period:], Decimal(0)) / Decimal(period)
+
+
+def _last_rsi(closes: Sequence[Decimal], period: int) -> Decimal | None:
+    if len(closes) <= period:
+        return None
+    gains, losses = _changes(closes, 1, period + 1)
+    avg_gain = sum(gains, Decimal(0)) / Decimal(period)
+    avg_loss = sum(losses, Decimal(0)) / Decimal(period)
+    value = _rsi_value(avg_gain, avg_loss)
+    for index in range(period + 1, len(closes)):
+        gain, loss = _change(closes[index] - closes[index - 1])
+        avg_gain = (avg_gain * Decimal(period - 1) + gain) / Decimal(period)
+        avg_loss = (avg_loss * Decimal(period - 1) + loss) / Decimal(period)
+        value = _rsi_value(avg_gain, avg_loss)
+    return value
+
+
+def _last_macd(closes: Sequence[Decimal]) -> tuple[Decimal | None, Decimal | None]:
+    fast = _Ema(MACD_FAST)
+    slow = _Ema(MACD_SLOW)
+    signal = _Ema(MACD_SIGNAL)
+    line: Decimal | None = None
+    histogram: Decimal | None = None
+    for close in closes:
+        fast_value = fast.update(close)
+        slow_value = slow.update(close)
+        if fast_value is None or slow_value is None:
+            continue
+        line = fast_value - slow_value
+        signal_value = signal.update(line)
+        histogram = None if signal_value is None else line - signal_value
+    return line, histogram
+
+
+def _last_trend(fast: Decimal | None, slow: Decimal | None) -> TrendState | None:
+    if fast is None or slow is None:
+        return None
+    if fast > slow:
+        return TrendState.UP
+    if fast < slow:
+        return TrendState.DOWN
+    return TrendState.SIDEWAYS
+
+
+def _last_side(close: Decimal, average: Decimal | None) -> Decimal | None:
+    if average is None:
+        return None
+    if close > average:
+        return Decimal(1)
+    if close < average:
+        return Decimal(-1)
+    return Decimal(0)
 
 
 def _same_bars(fast: IndicatorSeries, slow: IndicatorSeries) -> None:

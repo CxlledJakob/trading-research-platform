@@ -70,6 +70,15 @@ class SqliteSeriesUpdateRepository:
             return None
         return _update_from_row(row)
 
+    def list_updates(self) -> tuple[SeriesUpdate, ...]:
+        rows = self._connection.execute(
+            """
+            SELECT * FROM series_updates
+            ORDER BY updated_at DESC, asset_id, timeframe
+            """
+        ).fetchall()
+        return tuple(_update_from_row(row) for row in rows)
+
 
 def _parameters(update: SeriesUpdate) -> tuple[object, ...]:
     return (

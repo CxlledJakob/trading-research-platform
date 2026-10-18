@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
 
-from app.domain.analysis.engine import analyze
+from app.domain.analysis.indicators import last_indicators
 from app.domain.analysis.model import TrendState, require_bars
 from app.domain.assets.asset import Asset
 from app.domain.ids import AssetId
@@ -72,25 +72,100 @@ def watchlist_item(asset: Asset, bars: Sequence[Bar]) -> WatchlistItem:
     if first.close.currency != asset.currency:
         raise ValueError("bars must use the asset currency")
     last = checked[-1]
-    analysis = analyze(checked)
+    figures = last_indicators([bar.close.amount for bar in checked])
+    return _row(
+        asset,
+        last.close,
+        _daily_change(checked),
+        _daily_change_amount(checked),
+        figures.sma_50,
+        figures.sma_100,
+        figures.sma_200,
+        figures.versus_sma_200,
+        figures.trend,
+        figures.rsi,
+        figures.macd,
+        figures.macd_histogram,
+        last.timestamp,
+    )
+
+
+def watchlist_closes(
+    asset: Asset,
+    closes: Sequence[Decimal],
+    as_of: datetime | None,
+) -> WatchlistItem:
+    """Build one row from daily closes. An empty series stays empty."""
+    if not isinstance(asset, Asset):
+        raise TypeError("asset must be an Asset")
+    if not closes:
+        return _empty(asset)
+    if as_of is None:
+        raise ValueError("a close series needs the last timestamp")
+    last_close = closes[-1]
+    price = Money(last_close, asset.currency)
+    change = _close_change(closes)
+    amount = None
+    if change is not None:
+        amount = Money(last_close - closes[-2], asset.currency)
+    figures = last_indicators(closes)
+    return _row(
+        asset,
+        price,
+        change,
+        amount,
+        figures.sma_50,
+        figures.sma_100,
+        figures.sma_200,
+        figures.versus_sma_200,
+        figures.trend,
+        figures.rsi,
+        figures.macd,
+        figures.macd_histogram,
+        as_of,
+    )
+
+
+def _row(
+    asset: Asset,
+    price: Money | None,
+    daily_change: Decimal | None,
+    daily_change_amount: Money | None,
+    sma_50: Decimal | None,
+    sma_100: Decimal | None,
+    sma_200: Decimal | None,
+    versus_sma_200: Decimal | None,
+    trend: TrendState | None,
+    rsi: Decimal | None,
+    macd: Decimal | None,
+    macd_histogram: Decimal | None,
+    as_of: datetime | None,
+) -> WatchlistItem:
     return WatchlistItem(
         asset_id=asset.asset_id,
         symbol=asset.symbol,
         name=asset.name,
         currency=asset.currency,
-        price=last.close,
-        daily_change=_daily_change(checked),
-        daily_change_amount=_daily_change_amount(checked),
-        sma_50=analysis.sma_50.points[-1].value,
-        sma_100=analysis.sma_100.points[-1].value,
-        sma_200=analysis.sma_200.points[-1].value,
-        versus_sma_200=analysis.versus_sma_200[-1].value,
-        trend=analysis.trend[-1].state,
-        rsi=analysis.rsi.points[-1].value,
-        macd=analysis.macd.points[-1].value,
-        macd_histogram=analysis.macd_histogram.points[-1].value,
-        as_of=last.timestamp,
+        price=price,
+        daily_change=daily_change,
+        daily_change_amount=daily_change_amount,
+        sma_50=sma_50,
+        sma_100=sma_100,
+        sma_200=sma_200,
+        versus_sma_200=versus_sma_200,
+        trend=trend,
+        rsi=rsi,
+        macd=macd,
+        macd_histogram=macd_histogram,
+        as_of=as_of,
     )
+
+
+def _close_change(closes: Sequence[Decimal]) -> Decimal | None:
+    if len(closes) < 2:
+        return None
+    previous = closes[-2]
+    return (closes[-1] - previous) / previous
 
 
 def _empty(asset: Asset) -> WatchlistItem:

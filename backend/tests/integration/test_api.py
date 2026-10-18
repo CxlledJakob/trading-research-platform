@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 from fastapi.testclient import TestClient
 
 from app.api.app import create_app
+from app.application.research import Research
 from app.domain.assets.asset import Asset, AssetType
 from app.domain.ids import AssetId
 from app.domain.market_data.bar import Adjustment, Bar, Timeframe
@@ -157,3 +158,19 @@ def test_watchlist_uses_the_last_daily_close(tmp_path) -> None:
     assert row["sma_200"] is None
     assert row["trend"] is None
     assert row["currency"] == "EUR"
+
+
+def test_second_watchlist_uses_the_cache(tmp_path, monkeypatch) -> None:
+    storage = open_storage(tmp_path)
+    storage.assets.insert(_ASSET)
+    storage.write_bars((_bar(1, "100"), _bar(2, "110")))
+    research = Research(storage)
+    first = research.watchlist()
+
+    def fail(*_args: object, **_kwargs: object) -> None:
+        raise AssertionError("series was read again")
+
+    monkeypatch.setattr(storage, "read_closes", fail)
+    second = research.watchlist()
+
+    assert second.items[0].price == first.items[0].price == Money.of("110", "EUR")

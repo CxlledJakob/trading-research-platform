@@ -19,6 +19,7 @@ from app.domain.analysis import (
     sma,
     trend,
 )
+from app.domain.analysis.indicators import last_indicators
 from app.domain.ids import AssetId
 from app.domain.market_data.bar import Adjustment, Bar, Timeframe
 from app.domain.money import Money
@@ -222,6 +223,22 @@ def test_indicator_prefix_is_stable_on_a_longer_series() -> None:
     assert [point.value for point in short.macd.points] == [
         point.value for point in long.macd.points[:50]
     ]
+
+
+def test_last_indicators_match_the_full_series() -> None:
+    closes = [str((index * 17 % 40) + 20) for index in range(260)]
+    bars = _bars(closes)
+    result = analyze(bars)
+    last = last_indicators([bar.close.amount for bar in bars])
+
+    assert last.sma_50 == result.sma_50.points[-1].value
+    assert last.sma_100 == result.sma_100.points[-1].value
+    assert last.sma_200 == result.sma_200.points[-1].value
+    assert last.rsi == result.rsi.points[-1].value
+    assert last.macd == result.macd.points[-1].value
+    assert last.macd_histogram == result.macd_histogram.points[-1].value
+    assert last.trend is result.trend[-1].state
+    assert last.versus_sma_200 == result.versus_sma_200[-1].value
 
 
 def test_empty_mixed_and_unordered_bars_are_rejected() -> None:

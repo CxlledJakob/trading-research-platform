@@ -198,6 +198,15 @@ def test_read_range_and_separate_series(tmp_path) -> None:
     assert selected == (daily,)
     assert empty == ()
     assert intraday.adjustment is Adjustment.SPLIT
+    loaded = storage.read_closes(asset.asset_id, Timeframe.DAILY, Adjustment.RAW)
+    stored = storage.read_bars(asset.asset_id, Timeframe.DAILY, Adjustment.RAW)
+    assert loaded.currency == "USD"
+    assert loaded.closes == tuple(bar.close.amount for bar in stored)
+    assert loaded.as_of == stored[-1].timestamp
+    missing = storage.read_closes(asset.asset_id, Timeframe.DAILY, Adjustment.SPLIT)
+    assert missing.currency == ""
+    assert missing.closes == ()
+    assert missing.as_of is None
 
 
 def test_unknown_asset_and_wrong_currency_write_nothing(tmp_path) -> None:

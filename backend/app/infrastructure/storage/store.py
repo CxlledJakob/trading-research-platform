@@ -16,7 +16,7 @@ from app.domain.ids import AssetId
 from app.domain.market_data.bar import Adjustment, Bar, Timeframe
 from app.infrastructure.storage.alerts import SqliteAlertRepository
 from app.infrastructure.storage.assets import SqliteAssetRepository
-from app.infrastructure.storage.bars import ParquetBarStore
+from app.infrastructure.storage.bars import ParquetBarStore, StoredCloses
 from app.infrastructure.storage.database import connect, initialize
 from app.infrastructure.storage.errors import StorageError
 from app.infrastructure.storage.manual import SqliteManualRepository
@@ -101,6 +101,24 @@ class Storage:
             start=start,
             end=end,
         )
+
+    def series_stamp(
+        self,
+        asset_id: AssetId,
+        timeframe: Timeframe,
+        adjustment: Adjustment,
+    ) -> tuple[int, int] | None:
+        """Return the series file mtime and size, or None when it is absent."""
+        return self.bars.series_stamp(asset_id, timeframe, adjustment)
+
+    def read_closes(
+        self,
+        asset_id: AssetId,
+        timeframe: Timeframe,
+        adjustment: Adjustment,
+    ) -> StoredCloses:
+        """Return closes and the last timestamp without building full bars."""
+        return self.bars.read_closes(asset_id, timeframe, adjustment)
 
 
 def open_storage(root: Path) -> Storage:

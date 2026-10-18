@@ -21,6 +21,15 @@ from app.application.strategies import (
     build_strategy,
     strategy_infos,
 )
+from app.application.watchlist_cache import (
+    cache_key,
+    cache_path,
+    dump_row,
+    fresh,
+    load_cache,
+    load_row,
+    save_cache,
+)
 from app.domain.analysis.engine import Analysis
 from app.domain.analysis.engine import analyze as analyze_bars
 from app.domain.assets.asset import Asset
@@ -43,7 +52,7 @@ from app.domain.market_data.bar import (
 from app.domain.market_data.time import to_utc
 from app.domain.money import Currency, Money
 from app.domain.performance import build_report, write_csvs
-from app.domain.watchlist import Watchlist, watchlist_item
+from app.domain.watchlist import Watchlist, watchlist_closes
 from app.infrastructure.storage.errors import StorageError
 from app.infrastructure.storage.runs import RunSummary, StoredRun
 from app.infrastructure.storage.store import Storage
@@ -97,17 +106,36 @@ class Research:
         return tuple(self._view(asset) for asset in self._storage.assets.list_assets())
 
     def watchlist(self) -> Watchlist:
+        path = cache_path(self._storage.root)
+        cache = load_cache(path)
+        changed = False
         items = []
-        for view in self.list_assets():
-            asset = view.asset
-            bars = self._read(
-                asset,
-                Timeframe.DAILY,
-                series_adjustment(asset.asset_type),
-                None,
-                None,
+        for asset in self._storage.assets.list_assets():
+            adjustment = series_adjustment(asset.asset_type)
+            key = cache_key(asset, Timeframe.DAILY.value, adjustment.value)
+            stamp = self._storage.series_stamp(
+                asset.asset_id, Timeframe.DAILY, adjustment
             )
-            items.append(watchlist_item(asset, bars))
+            cached = cache.get(key)
+            if stamp is not None and isinstance(cached, dict) and fresh(cached, stamp):
+                item = load_row(asset, cached)
+                if item is not None:
+                    items.append(item)
+                    continue
+            if stamp is None:
+                items.append(watchlist_closes(asset, (), None))
+                continue
+            loaded = self._storage.read_closes(
+                asset.asset_id, Timeframe.DAILY, adjustment
+            )
+            if loaded.closes and loaded.currency != asset.currency.code:
+                raise InvalidRequest("bars must use the asset currency")
+            item = watchlist_closes(asset, loaded.closes, loaded.as_of)
+            cache[key] = dump_row(stamp, item)
+            changed = True
+            items.append(item)
+        if changed:
+            save_cache(path, cache)
         return Watchlist(tuple(items))
 
     def get_asset(self, asset_id: str) -> AssetView:
