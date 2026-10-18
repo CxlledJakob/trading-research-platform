@@ -26,4 +26,4 @@ npm test
 npm run build
 ```
 
-Der Chart nutzt TradingView Lightweight Charts. SMA, RSI und MACD kommen aus der API. Die Watchlist zeigt die Daily-Kennzahlen der gespeicherten Assets. Die Backtest-Seite startet einen Lauf und zeigt Kennzahlen, Journal und die Trades auf dem Chart. Portfolio und Paper Trading sind zwei getrennte Euro-Konten mit manuellen Trades.
+Der Chart nutzt TradingView Lightweight Charts. SMA, RSI und MACD kommen aus der API. Die Watchlist zeigt die Daily-Kennzahlen der gespeicherten Assets. Die Backtest-Seite startet einen Lauf und zeigt Kennzahlen, Journal und die Trades auf dem Chart. Portfolio und Paper Trading sind zwei getrennte Euro-Konten mit manuellen Trades. Alerts prüfen Kurs und Indikatoren des letzten Daily-Bars.

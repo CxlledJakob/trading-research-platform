@@ -1,6 +1,6 @@
 """SQLite schema for asset master data, provider mappings, and update state."""
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 
 SCHEMA_SQL = """
 CREATE TABLE assets (
@@ -177,4 +177,34 @@ CREATE TABLE manual_trades (
 INSERT INTO fx_rates (currency, eur_per_unit) VALUES ('EUR', '1');
 INSERT INTO manual_accounts (name, cash)
 VALUES ('portfolio', '10000'), ('paper', '10000');
+"""
+
+ALERTS_SQL = """
+CREATE TABLE alert_rules (
+    rule_id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    asset_id TEXT NOT NULL REFERENCES assets(asset_id),
+    combiner TEXT NOT NULL CHECK (combiner IN ('and', 'or')),
+    enabled INTEGER NOT NULL CHECK (enabled IN (0, 1)),
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE alert_conditions (
+    rule_id TEXT NOT NULL REFERENCES alert_rules(rule_id) ON DELETE CASCADE,
+    position INTEGER NOT NULL CHECK (position >= 0),
+    left_name TEXT NOT NULL,
+    operator TEXT NOT NULL,
+    right_value TEXT,
+    right_name TEXT,
+    PRIMARY KEY (rule_id, position),
+    CHECK ((right_value IS NULL) <> (right_name IS NULL))
+);
+
+CREATE TABLE alert_events (
+    event_id TEXT PRIMARY KEY,
+    rule_id TEXT NOT NULL REFERENCES alert_rules(rule_id) ON DELETE CASCADE,
+    asset_id TEXT NOT NULL,
+    bar_time TEXT NOT NULL,
+    UNIQUE (rule_id, bar_time)
+);
 """

@@ -1,7 +1,7 @@
 """Local REST API.
 
 The process binds to loopback. There is no login because V1 is one user on
-one machine. Alerts are a later work package.
+one machine.
 """
 
 from __future__ import annotations
@@ -19,6 +19,10 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 from app.api.dto import (
     AccountResponse,
+    AlertEventResponse,
+    AlertRuleRequest,
+    AlertRuleResponse,
+    AlertsResponse,
     AnalysisResponse,
     AssetResponse,
     BacktestRequest,
@@ -33,6 +37,9 @@ from app.api.dto import (
     TradeRequest,
     WatchlistResponse,
     account_response,
+    alert_event_response,
+    alert_rule_response,
+    alerts_response,
     analysis_response,
     asset_response,
     bars_response,
@@ -43,6 +50,7 @@ from app.api.dto import (
     strategy_response,
     watchlist_response,
 )
+from app.application.alerts import AlertBook
 from app.application.errors import InvalidRequest, NotFound
 from app.application.manual import ManualBooks
 from app.application.research import Research
@@ -199,6 +207,34 @@ def _router() -> APIRouter:
             )
         )
 
+    @router.get("/alerts", response_model=AlertsResponse)
+    def list_alerts(alerts: AlertBook = Depends(_alerts)) -> AlertsResponse:
+        return alerts_response(alerts.snapshot())
+
+    @router.post("/alerts/rules", response_model=AlertRuleResponse)
+    def create_alert(
+        body: AlertRuleRequest, alerts: AlertBook = Depends(_alerts)
+    ) -> AlertRuleResponse:
+        rule = alerts.create(
+            body.name,
+            body.asset_id,
+            body.combiner,
+            tuple(item.to_input() for item in body.conditions),
+        )
+        return alert_rule_response(rule)
+
+    @router.post("/alerts/rules/{rule_id}/toggle", response_model=AlertRuleResponse)
+    def toggle_alert(
+        rule_id: str, alerts: AlertBook = Depends(_alerts)
+    ) -> AlertRuleResponse:
+        return alert_rule_response(alerts.toggle(rule_id))
+
+    @router.post("/alerts/evaluate", response_model=list[AlertEventResponse])
+    def evaluate_alerts(
+        alerts: AlertBook = Depends(_alerts),
+    ) -> list[AlertEventResponse]:
+        return [alert_event_response(event) for event in alerts.evaluate()]
+
     return router
 
 
@@ -227,6 +263,10 @@ def _research(request: Request) -> Research:
 
 def _books(request: Request) -> ManualBooks:
     return ManualBooks(request.app.state.storage)
+
+
+def _alerts(request: Request) -> AlertBook:
+    return AlertBook(request.app.state.storage)
 
 
 def _not_found(_request: Request, exc: Exception) -> JSONResponse:

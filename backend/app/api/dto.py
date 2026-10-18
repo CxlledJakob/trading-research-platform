@@ -11,6 +11,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.application.alerts import AlertSnapshot, ConditionInput
 from app.application.manual import BookView, PositionView, RateView
 from app.application.research import (
     AssetView,
@@ -25,6 +26,8 @@ from app.application.strategies import (
     StrategyInfo,
     StrategyInput,
 )
+from app.domain.alerts import AlertEvent, AlertRule
+from app.domain.analysis.conditions import Condition
 from app.domain.analysis.engine import Analysis
 from app.domain.execution.costs import CostProfile
 from app.domain.money import Money
@@ -666,4 +669,102 @@ def _manual_trade(item: BookTrade) -> ManualTradeResponse:
         cash_after=_money(item.cash_after),
         realized=_money(item.realized),
         traded_at=item.traded_at,
+    )
+
+
+class AlertConditionRequest(BaseModel):
+    """One price or indicator comparison."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    left: str
+    operator: str
+    right_value: str | None = None
+    right_field: str | None = None
+
+    def to_input(self) -> ConditionInput:
+        return ConditionInput(
+            self.left, self.operator, self.right_value, self.right_field
+        )
+
+
+class AlertRuleRequest(BaseModel):
+    """A named rule joined with AND or OR."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str
+    asset_id: str
+    combiner: Literal["and", "or"]
+    conditions: list[AlertConditionRequest] = Field(min_length=1)
+
+
+class AlertConditionResponse(BaseModel):
+    left: str
+    operator: str
+    right_value: str | None
+    right_field: str | None
+
+
+class AlertRuleResponse(BaseModel):
+    rule_id: str
+    name: str
+    asset_id: str
+    combiner: str
+    enabled: bool
+    conditions: list[AlertConditionResponse]
+
+
+class AlertEventResponse(BaseModel):
+    event_id: str
+    rule_id: str
+    asset_id: str
+    bar_time: datetime
+
+
+class AlertsResponse(BaseModel):
+    rules: list[AlertRuleResponse]
+    events: list[AlertEventResponse]
+
+
+def alerts_response(snapshot: AlertSnapshot) -> AlertsResponse:
+    return AlertsResponse(
+        rules=[alert_rule_response(rule) for rule in snapshot.rules],
+        events=[alert_event_response(event) for event in snapshot.events],
+    )
+
+
+def alert_rule_response(rule: AlertRule) -> AlertRuleResponse:
+    return AlertRuleResponse(
+        rule_id=rule.rule_id,
+        name=rule.name,
+        asset_id=rule.asset_id.value,
+        combiner=rule.combiner.value,
+        enabled=rule.enabled,
+        conditions=[_alert_condition(item) for item in rule.conditions],
+    )
+
+
+def alert_event_response(event: AlertEvent) -> AlertEventResponse:
+    return AlertEventResponse(
+        event_id=event.event_id,
+        rule_id=event.rule_id,
+        asset_id=event.asset_id.value,
+        bar_time=event.bar_time,
+    )
+
+
+def _alert_condition(condition: Condition) -> AlertConditionResponse:
+    if isinstance(condition.right, str):
+        return AlertConditionResponse(
+            left=condition.left,
+            operator=condition.operator.value,
+            right_value=None,
+            right_field=condition.right,
+        )
+    return AlertConditionResponse(
+        left=condition.left,
+        operator=condition.operator.value,
+        right_value=format(condition.right, "f"),
+        right_field=None,
     )

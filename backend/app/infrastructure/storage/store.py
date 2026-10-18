@@ -14,6 +14,7 @@ from pathlib import Path
 
 from app.domain.ids import AssetId
 from app.domain.market_data.bar import Adjustment, Bar, Timeframe
+from app.infrastructure.storage.alerts import SqliteAlertRepository
 from app.infrastructure.storage.assets import SqliteAssetRepository
 from app.infrastructure.storage.bars import ParquetBarStore
 from app.infrastructure.storage.database import connect, initialize
@@ -34,6 +35,7 @@ class Storage:
         self.updates = SqliteSeriesUpdateRepository(connection)
         self.runs = SqliteRunRepository(connection)
         self.manual = SqliteManualRepository(connection)
+        self.alerts = SqliteAlertRepository(connection)
         self.bars = ParquetBarStore(self.root / "market")
         self._connection: sqlite3.Connection | None = connection
 

@@ -1,0 +1,87 @@
+.alert-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+  align-items: end;
+  margin: 8px 0 16px;
+}
+
+.alert-form label,
+.alert-condition {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.alert-condition {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: end;
+  width: 100%;
+}
+
+.alert-form select,
+.alert-form input,
+.alert-form button,
+.alert-actions button {
+  min-width: 7rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--text);
+  padding: 6px 8px;
+}
+
+.alert-form button,
+.alert-actions button {
+  cursor: pointer;
+}
+
+.alert-list {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 24px;
+}
+
+.alert-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  border-bottom: 1px solid var(--line);
+  padding: 10px 0;
+}
+
+.alert-list p {
+  margin: 4px 0 0;
+}
+
+.alert-note,
+.alert-list .muted {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.alert-error {
+  color: #e08b86;
+}
+
+.alert-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.alert-table th,
+.alert-table td {
+  border-bottom: 1px solid var(--line);
+  padding: 8px 12px;
+  text-align: left;
+}
+
+.alert-table th {
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
