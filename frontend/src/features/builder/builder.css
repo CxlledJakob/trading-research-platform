@@ -1,0 +1,298 @@
+.builder-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  margin: 12px 0;
+}
+
+.builder-page button,
+.builder-page select,
+.builder-page input:not([type="checkbox"]) {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--text);
+  padding: 4px 6px;
+  font: inherit;
+  font-size: 0.85rem;
+}
+
+.builder-page button {
+  cursor: pointer;
+}
+
+.builder-page button:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+
+.builder-note,
+.builder-message,
+.flow-hint {
+  color: var(--muted);
+  font-size: 0.85rem;
+  margin: 6px 0;
+}
+
+.builder-ok {
+  color: #6dce9a;
+}
+
+.builder-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 26rem;
+  gap: 24px;
+  align-items: start;
+}
+
+@media (max-width: 1100px) {
+  .builder-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.builder-page h2 {
+  margin: 18px 0 8px;
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+.flow-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.flow-card {
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--accent);
+  border-radius: 8px;
+  background: var(--panel);
+  padding: 8px 10px;
+}
+
+.flow-card.kind-if {
+  border-left-color: #c9a227;
+}
+
+.flow-card.kind-buy {
+  border-left-color: #6dce9a;
+}
+
+.flow-card.kind-sell,
+.flow-card.kind-close {
+  border-left-color: #e08b86;
+}
+
+.flow-card.kind-set_stop,
+.flow-card.kind-set_target {
+  border-left-color: #8fa8e0;
+}
+
+.flow-card header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+.flow-title {
+  font-weight: 600;
+}
+
+.flow-tools {
+  display: flex;
+  gap: 4px;
+}
+
+.flow-tools button {
+  padding: 1px 7px;
+}
+
+.flow-field {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin: 4px 0;
+}
+
+.flow-label {
+  color: var(--muted);
+  font-size: 0.8rem;
+  min-width: 5rem;
+}
+
+.flow-label.check {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.flow-branch {
+  margin: 8px 0 0 10px;
+  padding-left: 12px;
+  border-left: 2px dashed var(--line);
+}
+
+.flow-branch > .flow-label {
+  display: block;
+  margin-bottom: 6px;
+}
+
+.flow-add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.flow-add button {
+  color: var(--muted);
+  border-style: dashed;
+}
+
+.cond-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.cond-items {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  padding-left: 10px;
+  border-left: 2px solid var(--line);
+}
+
+.cond-item {
+  display: flex;
+  gap: 6px;
+  align-items: start;
+}
+
+.cond-add {
+  align-self: start;
+}
+
+.value {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+}
+
+.value-source {
+  color: var(--muted);
+}
+
+.arith {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+  border: 1px dotted var(--line);
+  border-radius: 6px;
+  padding: 2px 4px;
+}
+
+.paren {
+  color: var(--muted);
+}
+
+.builder-page input.const {
+  width: 6rem;
+}
+
+.builder-page input.int {
+  width: 4rem;
+}
+
+.offset,
+.arg {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.has-problem > select,
+.has-problem > input,
+tr.has-problem input,
+.flow-card.has-problem {
+  border-color: #e08b86;
+}
+
+.node-problems,
+.builder-problems {
+  color: #f0aaa4;
+  font-size: 0.8rem;
+  margin: 4px 0;
+  padding-left: 18px;
+}
+
+.builder-problems code {
+  color: var(--muted);
+}
+
+.param-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+
+.param-table th {
+  color: var(--muted);
+  font-weight: 500;
+  text-align: left;
+  padding: 4px;
+}
+
+.param-table td {
+  padding: 3px;
+  vertical-align: top;
+}
+
+.param-table td input:not([type="checkbox"]) {
+  width: 3.6rem;
+}
+
+.param-table td:first-child input {
+  width: 6rem;
+}
+
+.param-table > button {
+  margin-top: 6px;
+}
+
+.builder-text pre {
+  max-height: 14rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-all;
+  font-size: 0.75rem;
+}
+
+.builder-run {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.builder-run label {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.builder-run label.check {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+}

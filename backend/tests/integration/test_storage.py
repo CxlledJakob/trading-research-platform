@@ -13,6 +13,7 @@ from app.domain.money import Currency, Money
 from app.domain.quantity import Quantity
 from app.infrastructure.storage import StorageError, open_storage
 from app.infrastructure.storage.schema import (
+    ALERTS_SQL,
     MANUAL_SQL,
     RUNS_SQL,
     SCHEMA_SQL,
@@ -290,7 +291,7 @@ def test_version_1_database_gains_the_update_log(tmp_path) -> None:
     ).fetchone()
     connection.close()
 
-    assert version == 5
+    assert version == 6
     assert table is not None
     assert runs is not None
 
@@ -312,7 +313,7 @@ def test_version_2_database_gains_the_run_tables(tmp_path) -> None:
     ).fetchone()
     connection.close()
 
-    assert version == 5
+    assert version == 6
     assert table is not None
 
 
@@ -336,7 +337,7 @@ def test_version_3_database_gains_the_manual_accounts(tmp_path) -> None:
     ).fetchone()
     connection.close()
 
-    assert version == 5
+    assert version == 6
     assert cash[0] == "10000"
     assert rate[0] == "1"
 
@@ -358,8 +359,29 @@ def test_version_4_database_gains_the_alert_tables(tmp_path) -> None:
     ).fetchone()
     connection.close()
 
-    assert version == 5
+    assert version == 6
     assert table is not None
+
+
+def test_version_5_database_gains_the_strategy_source(tmp_path) -> None:
+    path = tmp_path / "platform.sqlite"
+    connection = sqlite3.connect(path)
+    connection.executescript(
+        SCHEMA_SQL + SERIES_UPDATES_SQL + RUNS_SQL + MANUAL_SQL + ALERTS_SQL
+    )
+    connection.execute("PRAGMA user_version = 5")
+    connection.commit()
+    connection.close()
+
+    with open_storage(tmp_path):
+        pass
+    connection = sqlite3.connect(path)
+    version = connection.execute("PRAGMA user_version").fetchone()[0]
+    columns = {row[1] for row in connection.execute("PRAGMA table_info(backtest_runs)")}
+    connection.close()
+
+    assert version == 6
+    assert "strategy_source" in columns
 
 
 def test_unsupported_database_version_is_rejected(tmp_path) -> None:

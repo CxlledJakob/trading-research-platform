@@ -9,6 +9,7 @@ from app.infrastructure.storage.errors import StorageError
 from app.infrastructure.storage.schema import (
     ALERTS_SQL,
     MANUAL_SQL,
+    RUN_SOURCE_SQL,
     RUNS_SQL,
     SCHEMA_SQL,
     SCHEMA_VERSION,
@@ -31,31 +32,24 @@ def connect(path: Path) -> sqlite3.Connection:
 
 
 def initialize(connection: sqlite3.Connection) -> None:
-    """Create the schema, or add later tables to an older database.
+    """Create the schema, or add later tables and columns to an older database.
 
     A database from a newer schema version is left untouched and rejected.
     """
     version = connection.execute("PRAGMA user_version").fetchone()[0]
-    if version == 0:
-        _apply(
-            connection,
-            SCHEMA_SQL + SERIES_UPDATES_SQL + RUNS_SQL + MANUAL_SQL + ALERTS_SQL,
-        )
+    steps = {
+        0: SCHEMA_SQL + SERIES_UPDATES_SQL + RUNS_SQL + MANUAL_SQL + ALERTS_SQL,
+        1: SERIES_UPDATES_SQL + RUNS_SQL + MANUAL_SQL + ALERTS_SQL,
+        2: RUNS_SQL + MANUAL_SQL + ALERTS_SQL,
+        3: MANUAL_SQL + ALERTS_SQL,
+        4: ALERTS_SQL,
+        5: "",
+    }
+    if version == SCHEMA_VERSION:
         return
-    if version == 1:
-        _apply(connection, SERIES_UPDATES_SQL + RUNS_SQL + MANUAL_SQL + ALERTS_SQL)
-        return
-    if version == 2:
-        _apply(connection, RUNS_SQL + MANUAL_SQL + ALERTS_SQL)
-        return
-    if version == 3:
-        _apply(connection, MANUAL_SQL + ALERTS_SQL)
-        return
-    if version == 4:
-        _apply(connection, ALERTS_SQL)
-        return
-    if version != SCHEMA_VERSION:
+    if version not in steps:
         raise StorageError(f"unsupported database version: {version}")
+    _apply(connection, steps[version] + RUN_SOURCE_SQL)
 
 
 def _apply(connection: sqlite3.Connection, sql: str) -> None:

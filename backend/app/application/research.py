@@ -11,8 +11,16 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
+from app.application.builder import (
+    BUILDER,
+    BuiltProgram,
+    ParameterInput,
+    builder_sizer,
+)
+from app.application.builder import build as build_program
 from app.application.errors import InvalidRequest, NotFound
 from app.application.strategies import (
+    BuiltStrategy,
     CostInput,
     SizingInput,
     StrategyInfo,
@@ -52,6 +60,9 @@ from app.domain.market_data.bar import (
 from app.domain.market_data.time import to_utc
 from app.domain.money import Currency, Money
 from app.domain.performance import build_report, write_csvs
+from app.domain.portfolio.sizer import Sizer
+from app.domain.portfolio.sizing import Sizing
+from app.domain.strategy.api import Strategy
 from app.domain.watchlist import Watchlist, watchlist_closes
 from app.infrastructure.storage.errors import StorageError
 from app.infrastructure.storage.runs import RunSummary, StoredRun
@@ -84,7 +95,11 @@ class BarSeriesView:
 
 @dataclass(frozen=True, slots=True)
 class BacktestInput:
-    """A request to run one registered strategy on stored daily bars."""
+    """A request to run one registered strategy on stored daily bars.
+
+    A builder run carries its program as IR JSON and its parameter
+    definitions; the sizing then has no stop.
+    """
 
     asset_id: str
     strategy: str
@@ -93,6 +108,8 @@ class BacktestInput:
     costs: CostInput
     start: datetime | None
     end: datetime | None
+    program: object | None = None
+    builder_parameters: tuple[ParameterInput, ...] = ()
 
 
 class Research:
@@ -178,10 +195,35 @@ class Research:
 
     def run_backtest(self, request: BacktestInput) -> StoredRun:
         asset = self._asset(request.asset_id)
-        sizing = build_sizing(request.sizing, asset.currency)
-        built = build_strategy(
-            request.strategy, asset.currency, sizing, request.parameters
-        )
+        sizer: Sizer | None = None
+        built: BuiltStrategy | None = None
+        program: BuiltProgram | None = None
+        if request.strategy == BUILDER:
+            if request.program is None:
+                raise InvalidRequest("a builder run needs a program")
+            data = request.sizing
+            sizer = builder_sizer(
+                data.method,
+                data.compounding,
+                data.units,
+                data.amount,
+                data.percent,
+                data.stop,
+                asset.currency,
+            )
+            program = build_program(request.program, request.builder_parameters)
+            sizing: Sizing | Sizer = sizer
+            strategy: Strategy = program.strategy
+            version = program.strategy.version
+        else:
+            if request.program is not None or request.builder_parameters:
+                raise InvalidRequest("only builder runs take a program")
+            sizing = build_sizing(request.sizing, asset.currency)
+            built = build_strategy(
+                request.strategy, asset.currency, sizing, request.parameters
+            )
+            strategy = built.strategy
+            version = built.version
         costs = _costs(request.costs, asset.currency)
         adjustment = series_adjustment(asset.asset_type)
         daily = self._read(
@@ -196,10 +238,11 @@ class Research:
             result = run_backtest(
                 asset,
                 daily,
-                built.strategy,
+                strategy,
                 costs,
                 intraday=intraday,
-                strategy_version=built.version,
+                strategy_version=version,
+                sizer=sizer,
             )
             report = build_report(result, daily)
         except (TypeError, ValueError) as exc:
@@ -213,11 +256,11 @@ class Research:
             timeframe=result.timeframe,
             strategy_name=request.strategy,
             strategy_version=result.strategy_version,
-            strategy_period=built.period,
-            protection_stop=built.stop,
-            protection_target=built.target,
-            protection_trail=built.trail,
-            protection_target_quantity=built.target_quantity,
+            strategy_period=None if built is None else built.period,
+            protection_stop=None if built is None else built.stop,
+            protection_target=None if built is None else built.target,
+            protection_trail=None if built is None else built.trail,
+            protection_target_quantity=None if built is None else built.target_quantity,
             execution_policy=result.execution_policy,
             source=result.source,
             adjustment=result.adjustment,
@@ -227,7 +270,7 @@ class Research:
             sizing_units=sizing.units,
             sizing_amount=sizing.amount,
             sizing_percent=sizing.percent,
-            sizing_stop=sizing.stop,
+            sizing_stop=sizing.stop if isinstance(sizing, Sizing) else None,
             sizing_methods=result.sizing_methods,
             closed_at_end=result.closed_at_end,
             metrics=report.metrics,
@@ -236,6 +279,7 @@ class Research:
             csv_journal=_relative(exported.journal, self._storage.root),
             csv_equity=_relative(exported.equity, self._storage.root),
             created_at=datetime.now(timezone.utc),
+            strategy_source=None if program is None else program.source,
         )
         stored = StoredRun(summary, report.journal, report.equity, result.rejections)
         self._storage.runs.insert(stored)

@@ -134,3 +134,17 @@
 .rejections {
   color: #f0aaa4;
 }
+
+.backtest-source summary {
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.backtest-source pre {
+  max-height: 24rem;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 10px;
+  font-size: 0.8rem;
+}

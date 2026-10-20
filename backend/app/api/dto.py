@@ -7,11 +7,12 @@ from __future__ import annotations
 
 from datetime import datetime
 from decimal import Decimal
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.application.alerts import AlertSnapshot, ConditionInput
+from app.application.builder import BuilderCheck, ParameterInput
 from app.application.manual import BookView, PositionView, RateView
 from app.application.overview import Overview, SettingsView, UpdateReport
 from app.application.research import (
@@ -79,18 +80,75 @@ class CostRequest(BaseModel):
     slippage: str | None = None
 
 
+class BuilderParameterRequest(BaseModel):
+    """One parameter definition of a builder program, as text."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str
+    kind: Literal["integer", "decimal", "boolean"]
+    default: str
+    minimum: str | None = None
+    maximum: str | None = None
+    step: str | None = None
+    optimizer_enabled: bool = True
+
+    def to_input(self) -> ParameterInput:
+        return ParameterInput(
+            self.name,
+            self.kind,
+            self.default,
+            self.minimum,
+            self.maximum,
+            self.step,
+            self.optimizer_enabled,
+        )
+
+
+class BuilderCheckRequest(BaseModel):
+    """A builder program as IR JSON with its parameter definitions."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    program: dict[str, Any]
+    parameters: list[BuilderParameterRequest] = Field(default_factory=list)
+
+
+class ProblemResponse(BaseModel):
+    path: str
+    message: str
+
+
+class BuilderCheckResponse(BaseModel):
+    valid: bool
+    text: str | None
+    problems: list[ProblemResponse]
+
+
+def builder_check_response(result: BuilderCheck) -> BuilderCheckResponse:
+    return BuilderCheckResponse(
+        valid=result.valid,
+        text=result.text,
+        problems=[
+            ProblemResponse(path=p.path, message=p.message) for p in result.problems
+        ],
+    )
+
+
 class BacktestRequest(BaseModel):
-    """Run one registered strategy on the stored daily bars of one asset."""
+    """Run one registered strategy or a builder program on daily bars."""
 
     model_config = ConfigDict(extra="forbid")
 
     asset_id: str
-    strategy: Literal["sma_cross", "protected_entry"]
+    strategy: Literal["sma_cross", "protected_entry", "builder"]
     parameters: ParametersRequest = Field(default_factory=ParametersRequest)
     sizing: SizingRequest
     costs: CostRequest
     start: datetime | None = None
     end: datetime | None = None
+    program: dict[str, Any] | None = None
+    builder_parameters: list[BuilderParameterRequest] = Field(default_factory=list)
 
     def to_input(self) -> BacktestInput:
         parameters = self.parameters
@@ -126,6 +184,8 @@ class BacktestRequest(BaseModel):
             ),
             start=self.start,
             end=self.end,
+            program=self.program,
+            builder_parameters=tuple(p.to_input() for p in self.builder_parameters),
         )
 
 
@@ -287,6 +347,7 @@ class RunSummaryResponse(BaseModel):
     csv_journal: str
     csv_equity: str
     created_at: datetime
+    strategy_source: str | None = None
 
 
 class JournalRowResponse(BaseModel):
@@ -477,6 +538,7 @@ def run_summary_response(summary: RunSummary) -> RunSummaryResponse:
         csv_journal=summary.csv_journal,
         csv_equity=summary.csv_equity,
         created_at=summary.created_at,
+        strategy_source=summary.strategy_source,
     )
 
 

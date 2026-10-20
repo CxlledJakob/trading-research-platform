@@ -12,6 +12,7 @@ import os
 from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 from fastapi import APIRouter, Depends, FastAPI, Query, Request
 from fastapi.exceptions import RequestValidationError
@@ -29,6 +30,8 @@ from app.api.dto import (
     AssetResponse,
     BacktestRequest,
     BarSeriesResponse,
+    BuilderCheckRequest,
+    BuilderCheckResponse,
     CostProfileResponse,
     DashboardResponse,
     HealthResponse,
@@ -48,6 +51,7 @@ from app.api.dto import (
     analysis_response,
     asset_response,
     bars_response,
+    builder_check_response,
     cost_response,
     dashboard_response,
     rate_response,
@@ -58,6 +62,7 @@ from app.api.dto import (
     update_report_response,
     watchlist_response,
 )
+from app.application import builder
 from app.application.alerts import AlertBook
 from app.application.errors import InvalidRequest, NotFound
 from app.application.manual import ManualBooks
@@ -158,6 +163,15 @@ def _router() -> APIRouter:
         research: Research = Depends(_research),
     ) -> list[StrategyResponse]:
         return [strategy_response(info) for info in research.strategies()]
+
+    @router.get("/builder/catalog")
+    def builder_catalog() -> dict[str, Any]:
+        return builder.catalog()
+
+    @router.post("/builder/check", response_model=BuilderCheckResponse)
+    def builder_check(body: BuilderCheckRequest) -> BuilderCheckResponse:
+        parameters = tuple(p.to_input() for p in body.parameters)
+        return builder_check_response(builder.check(body.program, parameters))
 
     @router.get("/cost-profiles", response_model=list[CostProfileResponse])
     def list_cost_profiles(

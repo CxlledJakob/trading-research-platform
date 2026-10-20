@@ -33,6 +33,8 @@ export type RunSummary = {
   period_start: string;
   period_end: string;
   strategy_name: string;
+  strategy_version: string;
+  strategy_source: string | null;
   protection_stop: string | null;
   protection_target: string | null;
   protection_trail: string | null;

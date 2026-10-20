@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useSearchParams } from "react-router-dom";
 
 import { ApiError, apiBase } from "../../services/client";
 import {
@@ -30,6 +31,7 @@ import "./backtest.css";
 const STRATEGIES: Record<string, string> = {
   sma_cross: "SMA-Kreuz",
   protected_entry: "Geschützter Einstieg",
+  builder: "Builder",
 };
 
 const SIZING: Array<[BacktestForm["sizingMethod"], string]> = [
@@ -49,6 +51,14 @@ export function BacktestPage() {
   const [model, setModel] = useState<ChartModel | null>(null);
   const [message, setMessage] = useState("Backtest wird vorbereitet.");
   const [busy, setBusy] = useState(false);
+  const [search] = useSearchParams();
+  const requestedRun = search.get("run");
+
+  useEffect(() => {
+    if (requestedRun) {
+      void chooseRun(requestedRun);
+    }
+  }, [requestedRun]);
 
   useEffect(() => {
     let active = true;
@@ -393,6 +403,12 @@ function Result({
         {lineText(run)}
         {run.closed_at_end ? " Die offene Position wurde am letzten Tag geschlossen." : ""}
       </p>
+      {run.strategy_source ? (
+        <details className="backtest-source">
+          <summary>Programm des Laufs ({run.strategy_version})</summary>
+          <pre>{prettySource(run.strategy_source)}</pre>
+        </details>
+      ) : null}
       <h2>Equity</h2>
       <EquityChart rows={detail.equity} />
       <h2>Chart</h2>
@@ -496,6 +512,14 @@ function runLabel(run: RunSummary, assets: AssetSummary[]): string {
   const symbol = assets.find((asset) => asset.asset_id === run.asset_id)?.symbol ?? run.asset_id;
   const when = run.created_at.slice(0, 16).replace("T", " ");
   return `${when} UTC · ${symbol} · ${STRATEGIES[run.strategy_name] ?? run.strategy_name} · ${formatMoney(run.metrics.net_profit, run.metrics.currency)}`;
+}
+
+function prettySource(source: string): string {
+  try {
+    return JSON.stringify(JSON.parse(source), null, 2);
+  } catch {
+    return source;
+  }
 }
 
 function costLabel(name: string): string {

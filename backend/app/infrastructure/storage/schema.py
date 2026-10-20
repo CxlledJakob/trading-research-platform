@@ -1,6 +1,6 @@
 """SQLite schema for asset master data, provider mappings, and update state."""
 
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 
 SCHEMA_SQL = """
 CREATE TABLE assets (
@@ -177,6 +177,10 @@ CREATE TABLE manual_trades (
 INSERT INTO fx_rates (currency, eur_per_unit) VALUES ('EUR', '1');
 INSERT INTO manual_accounts (name, cash)
 VALUES ('portfolio', '10000'), ('paper', '10000');
+"""
+
+RUN_SOURCE_SQL = """
+ALTER TABLE backtest_runs ADD COLUMN strategy_source TEXT;
 """
 
 ALERTS_SQL = """
