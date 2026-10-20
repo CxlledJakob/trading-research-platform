@@ -127,6 +127,52 @@ def test_archive_hides_and_restore_returns(tmp_path) -> None:
     assert unknown.status_code == 404
 
 
+def test_examples_are_added_once_and_can_be_optimized(tmp_path) -> None:
+    with _client(tmp_path) as client:
+        first = client.post("/library/examples").json()
+        again = client.post("/library/examples").json()
+        listed = client.get("/library").json()["strategies"]
+        counts = {
+            item["name"]: client.post(
+                "/optimizations/check",
+                json={
+                    "strategy_id": item["strategy_id"],
+                    "version": 1,
+                    "asset_id": "asset-sie",
+                    "data_mode": "full",
+                    "metric": "net_profit",
+                    "direction": "maximize",
+                    "sizing": {"method": "fixed_units", "units": "1"},
+                    "costs": {"preset": "zero"},
+                },
+            ).json()["candidates"]
+            for item in listed
+        }
+        runs = [
+            client.post(
+                "/backtests",
+                json={
+                    "asset_id": "asset-sie",
+                    "strategy": "builder",
+                    "sizing": {"method": "fixed_units", "units": "1"},
+                    "costs": {"preset": "zero"},
+                    "library_strategy_id": item["strategy_id"],
+                    "library_version": 1,
+                },
+            ).status_code
+            for item in listed
+        ]
+
+    assert runs == [200, 200, 200]
+    assert len(first["created"]) == 3
+    assert again["created"] == []
+    assert counts == {
+        "Beispiel: SMA-Trendfolge": 140,
+        "Beispiel: RSI-Rebound": 75,
+        "Beispiel: MACD mit Trendfilter": 162,
+    }
+
+
 def test_run_of_a_saved_version_names_it(tmp_path) -> None:
     with _client(tmp_path) as client:
         strategy_id = _create(client)["strategy_id"]

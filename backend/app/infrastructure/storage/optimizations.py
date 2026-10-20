@@ -1,0 +1,213 @@
+"""SQLite storage for optimizer jobs and one compact row per candidate.
+
+A candidate row holds its parameter values and its metrics as JSON text.
+Journals, equity curves, and CSV files are produced only when a candidate
+is opened as a normal backtest.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import datetime
+
+from app.domain.market_data.time import to_utc
+from app.infrastructure.storage.errors import StorageError
+
+QUEUED = "queued"
+RUNNING = "running"
+DONE = "done"
+FAILED = "failed"
+
+
+@dataclass(frozen=True, slots=True)
+class StoredJob:
+    job_id: str
+    strategy_id: str
+    strategy_version: int
+    asset_id: str
+    data_mode: str
+    period_start: datetime
+    period_end: datetime
+    config: str
+    status: str
+    total: int
+    done: int
+    error: str | None
+    created_at: datetime
+    finished_at: datetime | None
+
+
+@dataclass(frozen=True, slots=True)
+class StoredCandidate:
+    candidate: int
+    parameters: str
+    metrics: str | None
+    error: str | None
+
+
+_JOB_COLUMNS = """
+    job_id, strategy_id, strategy_version, asset_id, data_mode, period_start,
+    period_end, config, status, total, done, error, created_at, finished_at
+"""
+
+
+class SqliteOptimizationRepository:
+    def __init__(self, connection: sqlite3.Connection) -> None:
+        self._connection = connection
+
+    def insert(self, job: StoredJob) -> None:
+        self._connection.execute(
+            f"INSERT INTO optimizer_jobs ({_JOB_COLUMNS}) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                job.job_id,
+                job.strategy_id,
+                job.strategy_version,
+                job.asset_id,
+                job.data_mode,
+                _time(job.period_start),
+                _time(job.period_end),
+                job.config,
+                job.status,
+                job.total,
+                job.done,
+                job.error,
+                _time(job.created_at),
+                None if job.finished_at is None else _time(job.finished_at),
+            ),
+        )
+        self._connection.commit()
+
+    def get(self, job_id: str) -> StoredJob | None:
+        row = self._connection.execute(
+            f"SELECT {_JOB_COLUMNS} FROM optimizer_jobs WHERE job_id = ?",
+            (job_id,),
+        ).fetchone()
+        return None if row is None else _job(row)
+
+    def jobs(self) -> tuple[StoredJob, ...]:
+        rows = self._connection.execute(
+            f"SELECT {_JOB_COLUMNS} FROM optimizer_jobs "
+            "ORDER BY created_at DESC, job_id DESC"
+        ).fetchall()
+        return tuple(_job(row) for row in rows)
+
+    def set_running(self, job_id: str) -> None:
+        self._update(
+            "UPDATE optimizer_jobs SET status = ? WHERE job_id = ? AND status = ?",
+            (RUNNING, job_id, QUEUED),
+        )
+
+    def add_candidates(self, job_id: str, rows: Sequence[StoredCandidate]) -> None:
+        """Store finished candidates and advance the progress in one step."""
+        if not rows:
+            return
+        try:
+            self._connection.executemany(
+                """
+                INSERT INTO optimizer_candidates (
+                    job_id, candidate, parameters, metrics, error
+                ) VALUES (?, ?, ?, ?, ?)
+                """,
+                [
+                    (job_id, row.candidate, row.parameters, row.metrics, row.error)
+                    for row in rows
+                ],
+            )
+            self._connection.execute(
+                "UPDATE optimizer_jobs SET done = done + ? WHERE job_id = ?",
+                (len(rows), job_id),
+            )
+            self._connection.commit()
+        except Exception:
+            self._connection.rollback()
+            raise
+
+    def finish(
+        self, job_id: str, status: str, finished_at: datetime, error: str | None
+    ) -> None:
+        if status not in (DONE, FAILED):
+            raise StorageError("a job finishes as done or failed")
+        self._update(
+            """
+            UPDATE optimizer_jobs SET status = ?, error = ?, finished_at = ?
+            WHERE job_id = ?
+            """,
+            (status, error, _time(finished_at), job_id),
+        )
+
+    def interrupt_unfinished(self, finished_at: datetime) -> int:
+        """Fail jobs a stopped process left queued or running."""
+        updated = self._connection.execute(
+            """
+            UPDATE optimizer_jobs SET status = ?, error = ?, finished_at = ?
+            WHERE status IN (?, ?)
+            """,
+            (FAILED, "interrupted by a restart", _time(finished_at), QUEUED, RUNNING),
+        )
+        self._connection.commit()
+        return updated.rowcount
+
+    def candidates(self, job_id: str) -> tuple[StoredCandidate, ...]:
+        rows = self._connection.execute(
+            """
+            SELECT candidate, parameters, metrics, error
+            FROM optimizer_candidates
+            WHERE job_id = ?
+            ORDER BY candidate
+            """,
+            (job_id,),
+        ).fetchall()
+        return tuple(_candidate(row) for row in rows)
+
+    def candidate(self, job_id: str, candidate: int) -> StoredCandidate | None:
+        row = self._connection.execute(
+            """
+            SELECT candidate, parameters, metrics, error
+            FROM optimizer_candidates
+            WHERE job_id = ? AND candidate = ?
+            """,
+            (job_id, candidate),
+        ).fetchone()
+        return None if row is None else _candidate(row)
+
+    def _update(self, sql: str, values: tuple[object, ...]) -> None:
+        updated = self._connection.execute(sql, values)
+        self._connection.commit()
+        if updated.rowcount != 1:
+            raise StorageError("unknown or finished optimizer job")
+
+
+def _time(value: datetime) -> str:
+    return to_utc(value).isoformat()
+
+
+def _job(row: sqlite3.Row) -> StoredJob:
+    finished = row["finished_at"]
+    return StoredJob(
+        job_id=row["job_id"],
+        strategy_id=row["strategy_id"],
+        strategy_version=row["strategy_version"],
+        asset_id=row["asset_id"],
+        data_mode=row["data_mode"],
+        period_start=datetime.fromisoformat(row["period_start"]),
+        period_end=datetime.fromisoformat(row["period_end"]),
+        config=row["config"],
+        status=row["status"],
+        total=row["total"],
+        done=row["done"],
+        error=row["error"],
+        created_at=datetime.fromisoformat(row["created_at"]),
+        finished_at=None if finished is None else datetime.fromisoformat(finished),
+    )
+
+
+def _candidate(row: sqlite3.Row) -> StoredCandidate:
+    return StoredCandidate(
+        candidate=row["candidate"],
+        parameters=row["parameters"],
+        metrics=row["metrics"],
+        error=row["error"],
+    )

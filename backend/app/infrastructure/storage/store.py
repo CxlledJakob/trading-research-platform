@@ -21,6 +21,7 @@ from app.infrastructure.storage.database import connect, initialize
 from app.infrastructure.storage.errors import StorageError
 from app.infrastructure.storage.manual import SqliteManualRepository
 from app.infrastructure.storage.mappings import SqliteSymbolMappingRepository
+from app.infrastructure.storage.optimizations import SqliteOptimizationRepository
 from app.infrastructure.storage.runs import SqliteRunRepository
 from app.infrastructure.storage.strategies import SqliteStrategyRepository
 from app.infrastructure.storage.updates import SqliteSeriesUpdateRepository
@@ -38,6 +39,7 @@ class Storage:
         self.manual = SqliteManualRepository(connection)
         self.alerts = SqliteAlertRepository(connection)
         self.strategies = SqliteStrategyRepository(connection)
+        self.optimizations = SqliteOptimizationRepository(connection)
         self.bars = ParquetBarStore(self.root / "market")
         self._connection: sqlite3.Connection | None = connection
 

@@ -15,6 +15,7 @@ from app.application.alerts import AlertSnapshot, ConditionInput
 from app.application.builder import BuilderCheck, ParameterInput
 from app.application.library import LibraryOverview, StrategyView, VersionView
 from app.application.manual import BookView, PositionView, RateView
+from app.application.optimizer import GridInput, GridPreview, JobView
 from app.application.overview import Overview, SettingsView, UpdateReport
 from app.application.research import (
     AssetView,
@@ -37,6 +38,7 @@ from app.domain.money import Money
 from app.domain.performance.report import EquityPoint, JournalEntry, TradeMetrics
 from app.domain.portfolio.manual import BookTrade
 from app.domain.quantity import Quantity
+from app.domain.research.grid import MAX_CANDIDATES, Range
 from app.domain.watchlist import Watchlist
 from app.infrastructure.storage.updates import SeriesUpdate
 
@@ -65,6 +67,16 @@ class SizingRequest(BaseModel):
     percent: str | None = None
     stop: str | None = None
 
+    def to_input(self) -> SizingInput:
+        return SizingInput(
+            self.method,
+            self.compounding,
+            self.units,
+            self.amount,
+            self.percent,
+            self.stop,
+        )
+
 
 class CostRequest(BaseModel):
     """A named preset, or every explicit cost field."""
@@ -79,6 +91,18 @@ class CostRequest(BaseModel):
     free_threshold: str | None = None
     spread: str | None = None
     slippage: str | None = None
+
+    def to_input(self) -> CostInput:
+        return CostInput(
+            self.preset,
+            self.fixed,
+            self.percent,
+            self.minimum,
+            self.maximum,
+            self.free_threshold,
+            self.spread,
+            self.slippage,
+        )
 
 
 class BuilderParameterRequest(BaseModel):
@@ -252,8 +276,6 @@ class BacktestRequest(BaseModel):
 
     def to_input(self) -> BacktestInput:
         parameters = self.parameters
-        sizing = self.sizing
-        costs = self.costs
         return BacktestInput(
             asset_id=self.asset_id,
             strategy=self.strategy,
@@ -264,24 +286,8 @@ class BacktestRequest(BaseModel):
                 parameters.trail,
                 parameters.target_quantity,
             ),
-            sizing=SizingInput(
-                sizing.method,
-                sizing.compounding,
-                sizing.units,
-                sizing.amount,
-                sizing.percent,
-                sizing.stop,
-            ),
-            costs=CostInput(
-                costs.preset,
-                costs.fixed,
-                costs.percent,
-                costs.minimum,
-                costs.maximum,
-                costs.free_threshold,
-                costs.spread,
-                costs.slippage,
-            ),
+            sizing=self.sizing.to_input(),
+            costs=self.costs.to_input(),
             start=self.start,
             end=self.end,
             program=self.program,
@@ -289,6 +295,175 @@ class BacktestRequest(BaseModel):
             library_strategy_id=self.library_strategy_id,
             library_version=self.library_version,
         )
+
+
+class RangeRequest(BaseModel):
+    """A narrower search for one parameter; empty bounds keep the version's."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str
+    enabled: bool = True
+    minimum: str | None = None
+    maximum: str | None = None
+    step: str | None = None
+
+
+class GridRequest(BaseModel):
+    """A grid search over a saved builder version on one asset."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    strategy_id: str
+    version: int
+    asset_id: str
+    data_mode: Literal["train", "full"]
+    start: datetime | None = None
+    end: datetime | None = None
+    ranges: list[RangeRequest] = Field(default_factory=list)
+    metric: str
+    direction: Literal["maximize", "minimize"]
+    sizing: SizingRequest
+    costs: CostRequest
+    algorithm: Literal["grid", "tpe"] = "grid"
+    budget: int | None = None
+    seed: int | None = None
+
+    def to_input(self) -> GridInput:
+        return GridInput(
+            strategy_id=self.strategy_id,
+            version=self.version,
+            asset_id=self.asset_id,
+            data_mode=self.data_mode,
+            start=self.start,
+            end=self.end,
+            ranges=tuple(
+                Range(r.name, r.enabled, r.minimum, r.maximum, r.step)
+                for r in self.ranges
+            ),
+            metric=self.metric,
+            direction=self.direction,
+            sizing=self.sizing.to_input(),
+            costs=self.costs.to_input(),
+            algorithm=self.algorithm,
+            budget=self.budget,
+            seed=self.seed,
+        )
+
+
+class GridPreviewResponse(BaseModel):
+    candidates: int
+    limit: int
+    period_start: datetime
+    period_end: datetime
+    daily_bars: int
+    holdout_start: datetime | None
+    grid_size: int
+    algorithm: str
+    requested_algorithm: str
+
+
+class RangeResponse(BaseModel):
+    name: str
+    enabled: bool
+    minimum: str | None
+    maximum: str | None
+    step: str | None
+
+
+class CandidateResponse(BaseModel):
+    candidate: int
+    values: dict[str, Any]
+    metrics: dict[str, str | None]
+    error: str | None
+
+
+class JobResponse(BaseModel):
+    job_id: str
+    strategy_id: str
+    strategy_name: str
+    strategy_version: int
+    asset_id: str
+    data_mode: str
+    period_start: datetime
+    period_end: datetime
+    metric: str
+    direction: str
+    ranges: list[RangeResponse]
+    status: str
+    total: int
+    done: int
+    failed_candidates: int
+    error: str | None
+    created_at: datetime
+    finished_at: datetime | None
+    top: list[CandidateResponse]
+    algorithm: str
+    requested_algorithm: str
+    grid_size: int | None
+    seed: int | None
+    random_seed: bool
+
+
+def grid_preview_response(preview: GridPreview) -> GridPreviewResponse:
+    return GridPreviewResponse(
+        candidates=preview.candidates,
+        limit=MAX_CANDIDATES,
+        period_start=preview.period_start,
+        period_end=preview.period_end,
+        daily_bars=preview.daily_bars,
+        holdout_start=preview.holdout_start,
+        grid_size=preview.grid_size,
+        algorithm=preview.algorithm,
+        requested_algorithm=preview.requested_algorithm,
+    )
+
+
+def job_response(view: JobView) -> JobResponse:
+    job = view.job
+    return JobResponse(
+        job_id=job.job_id,
+        strategy_id=job.strategy_id,
+        strategy_name=view.strategy_name,
+        strategy_version=job.strategy_version,
+        asset_id=job.asset_id,
+        data_mode=job.data_mode,
+        period_start=job.period_start,
+        period_end=job.period_end,
+        metric=view.metric,
+        direction=view.direction,
+        ranges=[
+            RangeResponse(
+                name=r.name,
+                enabled=r.enabled,
+                minimum=r.minimum,
+                maximum=r.maximum,
+                step=r.step,
+            )
+            for r in view.ranges
+        ],
+        status=job.status,
+        total=job.total,
+        done=job.done,
+        failed_candidates=view.failed_candidates,
+        error=job.error,
+        created_at=job.created_at,
+        finished_at=job.finished_at,
+        top=[
+            CandidateResponse(
+                candidate=c.candidate,
+                values=c.values,
+                metrics=c.metrics,
+                error=c.error,
+            )
+            for c in view.top
+        ],
+        algorithm=view.algorithm,
+        requested_algorithm=view.requested_algorithm,
+        grid_size=view.grid_size,
+        seed=view.seed,
+        random_seed=view.random_seed,
+    )
 
 
 class HealthResponse(BaseModel):

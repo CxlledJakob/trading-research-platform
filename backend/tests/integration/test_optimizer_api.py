@@ -1,0 +1,339 @@
+"""Grid optimizer: preview, limits, jobs, ranking, and opening a candidate."""
+
+import json
+from datetime import datetime, timedelta, timezone
+from decimal import Decimal
+
+from fastapi.testclient import TestClient
+from test_builder_api import _ASSET, _PARAMETERS, _PROGRAM
+
+from app.api.app import create_app
+from app.domain.market_data.bar import Adjustment, Bar, Timeframe
+from app.domain.money import Money
+from app.domain.quantity import Quantity
+from app.infrastructure.storage import open_storage
+from app.infrastructure.storage.optimizations import StoredJob
+
+_CLOSES = ("100", "110", "90", "120", "130", "95", "140", "150", "100", "160")
+_TICK = timedelta(microseconds=1)
+
+
+def _day(day: int) -> datetime:
+    return datetime(2024, 1, day, tzinfo=timezone.utc)
+
+
+def _bar(day: int, close: str) -> Bar:
+    price = Decimal(close)
+    return Bar(
+        asset_id=_ASSET.asset_id,
+        timeframe=Timeframe.DAILY,
+        timestamp=_day(day),
+        open=Money.of(close, "EUR"),
+        high=Money.of(price + 5, "EUR"),
+        low=Money.of(price - 5, "EUR"),
+        close=Money.of(close, "EUR"),
+        volume=Quantity.of("1"),
+        adjustment=Adjustment.SPLIT,
+        source="synthetic",
+    )
+
+
+def _client(tmp_path, workers: int = 1) -> TestClient:
+    storage = open_storage(tmp_path)
+    storage.assets.insert(_ASSET)
+    storage.write_bars(
+        tuple(_bar(day, close) for day, close in enumerate(_CLOSES, start=1))
+    )
+    return TestClient(create_app(storage, optimizer_workers=workers))
+
+
+def _strategy(client: TestClient, parameters: list | None = None) -> str:
+    created = client.post(
+        "/library",
+        json={
+            "name": "Schwelle",
+            "program": _PROGRAM,
+            "parameters": _PARAMETERS if parameters is None else parameters,
+        },
+    )
+    assert created.status_code == 200, created.text
+    return created.json()["strategy_id"]
+
+
+def _grid(strategy_id: str, **changes) -> dict:
+    body = {
+        "strategy_id": strategy_id,
+        "version": 1,
+        "asset_id": "asset-sie",
+        "data_mode": "train",
+        "ranges": [],
+        "metric": "net_profit",
+        "direction": "maximize",
+        "sizing": {"method": "fixed_units", "units": "1"},
+        "costs": {"preset": "zero"},
+    }
+    body.update(changes)
+    return body
+
+
+def _finished(client: TestClient, job_id: str) -> dict:
+    assert client.app.state.optimizer.wait_idle(120)
+    return client.get(f"/optimizations/{job_id}").json()
+
+
+def test_check_reports_candidates_and_the_period(tmp_path) -> None:
+    with _client(tmp_path) as client:
+        strategy_id = _strategy(client)
+        train = client.post("/optimizations/check", json=_grid(strategy_id)).json()
+        full = client.post(
+            "/optimizations/check", json=_grid(strategy_id, data_mode="full")
+        ).json()
+        narrowed = client.post(
+            "/optimizations/check",
+            json=_grid(
+                strategy_id,
+                ranges=[
+                    {"name": "level", "minimum": "90", "maximum": "120", "step": "10"}
+                ],
+            ),
+        ).json()
+
+    assert train["candidates"] == 21
+    assert train["limit"] == 5000
+    assert train["daily_bars"] == 6
+    assert datetime.fromisoformat(train["period_start"]) == _day(1)
+    assert datetime.fromisoformat(train["period_end"]) == _day(7) - _TICK
+    assert datetime.fromisoformat(train["holdout_start"]) == _day(7)
+    assert full["daily_bars"] == 10
+    assert datetime.fromisoformat(full["period_end"]) == _day(11) - _TICK
+    assert full["holdout_start"] is None
+    assert narrowed["candidates"] == 4
+
+
+def test_check_rejects_ranges_outside_the_version_and_the_limit(tmp_path) -> None:
+    wide = [
+        {
+            "name": "level",
+            "kind": "decimal",
+            "default": "95",
+            "minimum": "0",
+            "maximum": "6000",
+            "step": "1",
+        }
+    ]
+    with _client(tmp_path) as client:
+        strategy_id = _strategy(client)
+        wide_id = _strategy(client, wide)
+        off_grid = client.post(
+            "/optimizations/check",
+            json=_grid(strategy_id, ranges=[{"name": "level", "step": "2.5"}]),
+        )
+        single = client.post(
+            "/optimizations/check",
+            json=_grid(strategy_id, ranges=[{"name": "level", "enabled": False}]),
+        )
+        too_many = client.post("/optimizations/check", json=_grid(wide_id))
+        metric = client.post(
+            "/optimizations/check", json=_grid(strategy_id, metric="luck")
+        )
+        version = client.post(
+            "/optimizations/check", json=_grid(strategy_id, version=3)
+        )
+        jobs = client.get("/optimizations").json()
+
+    assert off_grid.status_code == 422
+    assert "leave the grid" in off_grid.text
+    assert single.status_code == 422
+    assert "at least two candidates" in single.text
+    assert too_many.status_code == 422
+    assert "6001 candidates exceed the limit of 5000" in too_many.text
+    assert metric.status_code == 422
+    assert version.status_code == 404
+    assert jobs == []
+
+
+def test_job_ranks_candidates_and_opens_one_as_backtest(tmp_path) -> None:
+    with _client(tmp_path) as client:
+        strategy_id = _strategy(client)
+        started = client.post("/optimizations", json=_grid(strategy_id))
+        assert started.status_code == 200, started.text
+        job = _finished(client, started.json()["job_id"])
+        best = job["top"][0]
+        opened = client.post(
+            f"/optimizations/{job['job_id']}/candidates/{best['candidate']}/backtest"
+        )
+        missing = client.post(f"/optimizations/{job['job_id']}/candidates/99/backtest")
+        listed = client.get("/optimizations").json()
+
+    assert job["status"] == "done"
+    assert job["total"] == job["done"] == 21
+    assert job["strategy_name"] == "Schwelle"
+    assert job["failed_candidates"] == 0
+    assert len(job["top"]) == 5
+    profits = [Decimal(c["metrics"]["net_profit"]) for c in job["top"]]
+    assert profits == sorted(profits, reverse=True)
+    assert set(best["metrics"]) >= {"net_profit", "sharpe", "max_drawdown"}
+    assert opened.status_code == 200, opened.text
+    run = opened.json()["run"]
+    assert Decimal(run["metrics"]["net_profit"]) == profits[0]
+    assert run["library_strategy_id"] == strategy_id
+    assert run["library_version"] == 1
+    assert json.loads(run["strategy_source"])["parameters"] == best["values"]
+    assert datetime.fromisoformat(run["period_end"]) < _day(7)
+    assert missing.status_code == 404
+    assert [item["job_id"] for item in listed] == [job["job_id"]]
+    assert listed[0]["top"] == []
+
+
+def test_minimize_reverses_the_ranking(tmp_path) -> None:
+    with _client(tmp_path) as client:
+        strategy_id = _strategy(client)
+        started = client.post(
+            "/optimizations",
+            json=_grid(strategy_id, data_mode="full", direction="minimize"),
+        ).json()
+        job = _finished(client, started["job_id"])
+
+    profits = [Decimal(c["metrics"]["net_profit"]) for c in job["top"]]
+    assert profits == sorted(profits)
+    assert job["data_mode"] == "full"
+
+
+def test_worker_processes_match_the_inline_result(tmp_path) -> None:
+    ranges = [{"name": "level", "minimum": "90", "maximum": "120", "step": "10"}]
+    results = []
+    for workers, folder in ((1, "inline"), (2, "pool")):
+        with _client(tmp_path / folder, workers) as client:
+            strategy_id = _strategy(client)
+            started = client.post(
+                "/optimizations", json=_grid(strategy_id, ranges=ranges)
+            ).json()
+            job = _finished(client, started["job_id"])
+        assert job["status"] == "done", job["error"]
+        results.append(
+            sorted((c["candidate"], c["values"], c["metrics"]) for c in job["top"])
+        )
+
+    assert results[0] == results[1]
+    assert len(results[0]) == 4
+
+
+def _searched(client: TestClient, job_id: str) -> list[tuple[int, str]]:
+    rows = client.app.state.storage.optimizations.candidates(job_id)
+    return [(row.candidate, row.parameters) for row in rows]
+
+
+def test_tpe_runs_the_budget_reproducibly(tmp_path) -> None:
+    body_changes = {"algorithm": "tpe", "budget": 12, "seed": 5}
+    with _client(tmp_path) as client:
+        strategy_id = _strategy(client)
+        preview = client.post(
+            "/optimizations/check", json=_grid(strategy_id, **body_changes)
+        ).json()
+        first = client.post(
+            "/optimizations", json=_grid(strategy_id, **body_changes)
+        ).json()
+        second = client.post(
+            "/optimizations", json=_grid(strategy_id, **body_changes)
+        ).json()
+        job = _finished(client, first["job_id"])
+        searched = _searched(client, first["job_id"])
+        repeated = _searched(client, second["job_id"])
+
+    assert preview["algorithm"] == "tpe"
+    assert preview["candidates"] == 12
+    assert preview["grid_size"] == 21
+    assert job["status"] == "done"
+    assert job["total"] == job["done"] == 12
+    assert job["algorithm"] == "tpe"
+    assert job["seed"] == 5
+    assert job["random_seed"] is False
+    assert len({parameters for _, parameters in searched}) == 12
+    assert searched == repeated
+
+
+def test_tpe_with_a_random_seed_stores_it(tmp_path) -> None:
+    with _client(tmp_path) as client:
+        strategy_id = _strategy(client)
+        started = client.post(
+            "/optimizations",
+            json=_grid(strategy_id, algorithm="tpe", budget=10, seed=None),
+        ).json()
+        job = _finished(client, started["job_id"])
+
+    assert job["random_seed"] is True
+    assert isinstance(job["seed"], int)
+    assert job["done"] == 10
+
+
+def test_a_budget_covering_the_grid_runs_the_grid(tmp_path) -> None:
+    with _client(tmp_path) as client:
+        strategy_id = _strategy(client)
+        preview = client.post(
+            "/optimizations/check",
+            json=_grid(strategy_id, algorithm="tpe", budget=30, seed=0),
+        ).json()
+        too_small = client.post(
+            "/optimizations/check",
+            json=_grid(strategy_id, algorithm="tpe", budget=1),
+        )
+        grid_budget = client.post(
+            "/optimizations/check", json=_grid(strategy_id, budget=10)
+        )
+
+    assert preview["algorithm"] == "grid"
+    assert preview["requested_algorithm"] == "tpe"
+    assert preview["candidates"] == 21
+    assert too_small.status_code == 422
+    assert "between 2 and 5000" in too_small.text
+    assert grid_budget.status_code == 422
+
+
+def test_tpe_does_not_depend_on_the_worker_count(tmp_path) -> None:
+    body = {"algorithm": "tpe", "budget": 12, "seed": 9}
+    results = []
+    for workers, folder in ((1, "inline"), (2, "pool")):
+        with _client(tmp_path / folder, workers) as client:
+            strategy_id = _strategy(client)
+            started = client.post(
+                "/optimizations", json=_grid(strategy_id, **body)
+            ).json()
+            job = _finished(client, started["job_id"])
+            results.append(_searched(client, started["job_id"]))
+        assert job["status"] == "done", job["error"]
+
+    assert results[0] == results[1]
+
+
+def test_unfinished_jobs_fail_after_a_restart(tmp_path) -> None:
+    storage = open_storage(tmp_path)
+    storage.assets.insert(_ASSET)
+    with TestClient(create_app(storage, optimizer_workers=1)) as client:
+        strategy_id = _strategy(client)
+    storage = open_storage(tmp_path)
+    storage.optimizations.insert(
+        StoredJob(
+            job_id="job-1",
+            strategy_id=strategy_id,
+            strategy_version=1,
+            asset_id="asset-sie",
+            data_mode="train",
+            period_start=_day(1),
+            period_end=_day(7),
+            config=json.dumps(
+                {"direction": "maximize", "metric": "net_profit", "ranges": []}
+            ),
+            status="running",
+            total=21,
+            done=3,
+            error=None,
+            created_at=_day(1),
+            finished_at=None,
+        )
+    )
+    with TestClient(create_app(storage, optimizer_workers=1)) as client:
+        job = client.get("/optimizations/job-1").json()
+
+    assert job["status"] == "failed"
+    assert job["error"] == "interrupted by a restart"
+    assert job["done"] == 3

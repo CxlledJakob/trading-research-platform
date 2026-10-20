@@ -7,9 +7,11 @@ in SQLite and written to the three CSV files.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any
 
 from app.application.builder import (
     BUILDER,
@@ -100,7 +102,7 @@ class BacktestInput:
 
     A builder run carries its program as IR JSON and its parameter
     definitions, or names a saved library version instead; the sizing then
-    has no stop.
+    has no stop. Parameter values replace the defaults of a builder run.
     """
 
     asset_id: str
@@ -114,6 +116,7 @@ class BacktestInput:
     builder_parameters: tuple[ParameterInput, ...] = ()
     library_strategy_id: str | None = None
     library_version: int | None = None
+    parameter_values: Mapping[str, Any] | None = None
 
 
 class Research:
@@ -232,12 +235,16 @@ class Research:
                 data.stop,
                 asset.currency,
             )
-            program = build_program(program_json, definitions)
+            program = build_program(program_json, definitions, request.parameter_values)
             sizing: Sizing | Sizer = sizer
             strategy: Strategy = program.strategy
             version = program.strategy.version
         else:
-            if request.program is not None or request.builder_parameters:
+            if (
+                request.program is not None
+                or request.builder_parameters
+                or request.parameter_values is not None
+            ):
                 raise InvalidRequest("only builder runs take a program")
             sizing = build_sizing(request.sizing, asset.currency)
             built = build_strategy(
@@ -245,16 +252,8 @@ class Research:
             )
             strategy = built.strategy
             version = built.version
-        costs = _costs(request.costs, asset.currency)
-        adjustment = series_adjustment(asset.asset_type)
-        daily = self._read(
-            asset, Timeframe.DAILY, adjustment, request.start, request.end
-        )
-        if not daily:
-            raise NotFound("no daily bars")
-        intraday = self._read(
-            asset, Timeframe.H4, adjustment, request.start, request.end
-        )
+        costs = build_costs(request.costs, asset.currency)
+        daily, intraday = self.backtest_bars(asset, request.start, request.end)
         try:
             result = run_backtest(
                 asset,
@@ -332,6 +331,20 @@ class Research:
             raise NotFound("csv does not exist")
         return path
 
+    def backtest_bars(
+        self, asset: Asset, start: datetime | None, end: datetime | None
+    ) -> tuple[tuple[Bar, ...], tuple[Bar, ...]]:
+        """The daily and four-hour bars a backtest of the period reads."""
+        adjustment = series_adjustment(asset.asset_type)
+        daily = self._read(asset, Timeframe.DAILY, adjustment, start, end)
+        if not daily:
+            raise NotFound("no daily bars")
+        intraday = self._read(asset, Timeframe.H4, adjustment, start, end)
+        return daily, intraday
+
+    def asset(self, asset_id: str) -> Asset:
+        return self._asset(asset_id)
+
     def _view(self, asset: Asset) -> AssetView:
         return AssetView(asset, self._storage.mappings.list_for_asset(asset.asset_id))
 
@@ -366,7 +379,7 @@ class Research:
             raise InvalidRequest(str(exc)) from exc
 
 
-def _costs(data: CostInput, currency: Currency) -> CostProfile:
+def build_costs(data: CostInput, currency: Currency) -> CostProfile:
     explicit = (
         data.fixed,
         data.percent,

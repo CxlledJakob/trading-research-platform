@@ -8,6 +8,7 @@ shows the problems with their paths. A test run uses the parameter defaults.
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -19,6 +20,7 @@ from app.domain.portfolio.sizing import SizingMethod
 from app.domain.quantity import Quantity
 from app.domain.research.parameters import (
     Parameter,
+    ParameterKind,
     ParameterSet,
     ParameterSpace,
     ParameterValue,
@@ -82,8 +84,16 @@ def check(program: Any, parameters: tuple[ParameterInput, ...]) -> BuilderCheck:
     return BuilderCheck(dumps(parsed), found)
 
 
-def build(program: Any, parameters: tuple[ParameterInput, ...]) -> BuiltProgram:
-    """A runnable strategy with the parameter defaults, or the problems."""
+def build(
+    program: Any,
+    parameters: tuple[ParameterInput, ...],
+    values: Mapping[str, Any] | None = None,
+) -> BuiltProgram:
+    """A runnable strategy, or the problems.
+
+    Without values the parameter defaults apply. Given values must set every
+    parameter to a value its definition allows.
+    """
     checked = check(program, parameters)
     if not checked.valid:
         raise InvalidRequest(
@@ -91,9 +101,27 @@ def build(program: Any, parameters: tuple[ParameterInput, ...]) -> BuiltProgram:
         )
     parsed = loads(checked.text or "")
     built = space(parameters)
-    values = built.defaults()
-    strategy = IrStrategy(parsed, built, values)
-    return BuiltProgram(strategy, source(parsed, values))
+    chosen = built.defaults() if values is None else parameter_set(built, values)
+    strategy = IrStrategy(parsed, built, chosen)
+    return BuiltProgram(strategy, source(parsed, chosen))
+
+
+def parameter_set(built: ParameterSpace, values: Mapping[str, Any]) -> ParameterSet:
+    """Typed values from JSON: integers, decimal text, and booleans."""
+    if set(values) != set(built.names()):
+        raise InvalidRequest("values must set exactly the strategy parameters")
+    typed: dict[str, ParameterValue] = {}
+    for name, raw in values.items():
+        parameter = built.get(name)
+        value = _typed_value(parameter.kind, raw)
+        if value is None or not parameter.allows(value):
+            raise InvalidRequest(f"{name} is outside its definition")
+        typed[name] = value
+    return ParameterSet.of(typed)
+
+
+def values_json(values: ParameterSet) -> dict[str, Any]:
+    return {name: _json_value(value) for name, value in values.items}
 
 
 def space(parameters: tuple[ParameterInput, ...]) -> ParameterSpace:
@@ -141,9 +169,8 @@ def parameter_inputs(text: str) -> tuple[ParameterInput, ...]:
 
 def source(program: Program, values: ParameterSet) -> str:
     """Canonical text of the program and the values it ran with."""
-    assigned = {name: _json_value(value) for name, value in values.items}
     text = json.dumps(
-        {"parameters": assigned, "program": json.loads(dumps(program))},
+        {"parameters": values_json(values), "program": json.loads(dumps(program))},
         sort_keys=True,
         separators=(",", ":"),
         ensure_ascii=False,
@@ -263,6 +290,21 @@ def _int(text: str) -> int:
         return int(text.strip())
     except ValueError as exc:
         raise ValueError(f"not an integer: {text}") from exc
+
+
+def _typed_value(kind: ParameterKind, raw: Any) -> ParameterValue | None:
+    if kind is ParameterKind.CHOICE:
+        return raw if isinstance(raw, bool | str) else None
+    if isinstance(raw, bool):
+        return None
+    if kind is ParameterKind.INTEGER:
+        return raw if isinstance(raw, int) else None
+    if isinstance(raw, str):
+        try:
+            return to_decimal(raw)
+        except (ArithmeticError, ValueError, TypeError):
+            return None
+    return None
 
 
 def _json_value(value: ParameterValue) -> Any:

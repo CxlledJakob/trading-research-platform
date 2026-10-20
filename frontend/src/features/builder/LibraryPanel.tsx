@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 
 import {
+  addExamples,
   cloneStrategy,
   getStrategy,
   listLibrary,
@@ -32,6 +33,7 @@ export function LibraryPanel({
   const [showArchived, setShowArchived] = useState(false);
   const [details, setDetails] = useState<Record<string, LibraryStrategy>>({});
   const [reload, setReload] = useState(0);
+  const [cloning, setCloning] = useState<{ strategyId: string; name: string } | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -70,14 +72,25 @@ export function LibraryPanel({
     }
   }
 
-  async function clone(strategy: LibraryStrategy, version: number) {
-    const name = window.prompt("Name der Kopie", `${strategy.name} (Kopie)`);
-    if (name === null) {
-      return;
-    }
+  async function clone(strategy: LibraryStrategy, version: number, name: string) {
     try {
       const created = await cloneStrategy(strategy.strategy_id, version, name);
       onMessage(`${created.name} v1 angelegt.`);
+      setCloning(null);
+      setReload((value) => value + 1);
+    } catch (error) {
+      onMessage(errorMessage(error));
+    }
+  }
+
+  async function createExamples() {
+    try {
+      const result = await addExamples();
+      onMessage(
+        result.created.length > 0
+          ? `Angelegt: ${result.created.join(", ")}.`
+          : "Die Beispiele sind schon in der Bibliothek.",
+      );
       setReload((value) => value + 1);
     } catch (error) {
       onMessage(errorMessage(error));
@@ -132,7 +145,12 @@ export function LibraryPanel({
                 <div className="library-actions">
                   <button
                     type="button"
-                    onClick={() => void clone(strategy, strategy.latest_version)}
+                    onClick={() =>
+                      setCloning({
+                        strategyId: strategy.strategy_id,
+                        name: `${strategy.name} (Kopie)`,
+                      })
+                    }
                   >
                     Klonen
                   </button>
@@ -140,6 +158,34 @@ export function LibraryPanel({
                     {strategy.archived ? "Wiederherstellen" : "Archivieren"}
                   </button>
                 </div>
+                {cloning?.strategyId === strategy.strategy_id ? (
+                  <form
+                    className="library-clone"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      void clone(strategy, strategy.latest_version, cloning.name);
+                    }}
+                  >
+                    <label>
+                      Name der Kopie von v{strategy.latest_version}
+                      <input
+                        autoFocus
+                        value={cloning.name}
+                        onChange={(event) =>
+                          setCloning({ ...cloning, name: event.target.value })
+                        }
+                      />
+                    </label>
+                    <div className="library-actions">
+                      <button type="submit" disabled={!cloning.name.trim()}>
+                        Anlegen
+                      </button>
+                      <button type="button" onClick={() => setCloning(null)}>
+                        Abbrechen
+                      </button>
+                    </div>
+                  </form>
+                ) : null}
                 {detail ? (
                   <ol className="library-versions" reversed>
                     {[...detail.versions].reverse().map((version) => (
@@ -165,6 +211,14 @@ export function LibraryPanel({
           })}
         </ul>
       )}
+      <button
+        type="button"
+        className="library-examples"
+        title="Drei Beispielstrategien mit verschiedenen Indikatoren und Parametern anlegen"
+        onClick={() => void createExamples()}
+      >
+        Beispiele hinzufügen
+      </button>
       <h3>Python-Strategien</h3>
       <p className="builder-note">
         Nur lesend; ihre Version folgt dem Code. Sie laufen über die{" "}

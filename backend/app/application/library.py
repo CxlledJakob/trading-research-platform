@@ -17,6 +17,7 @@ from typing import Any
 from app.application import builder
 from app.application.builder import ParameterInput
 from app.application.errors import InvalidRequest, NotFound
+from app.application.examples import examples
 from app.application.strategies import StrategyInfo, strategy_infos
 from app.domain.ids import StrategyId
 from app.domain.research.strategy_version import StrategyKind, StrategyVersion
@@ -130,6 +131,23 @@ class Library:
             original.parameters,
             f"Kopie von {stored.name} v{version}",
         )
+
+    def add_examples(self) -> tuple[str, ...]:
+        """Create the example strategies whose names are not taken yet."""
+        taken = {
+            stored.name
+            for archived in (False, True)
+            for stored in self._repository.strategies(archived=archived)
+        }
+        created = []
+        for example in examples():
+            if example.name in taken:
+                continue
+            self.create(
+                example.name, example.program, example.parameters, example.notes
+            )
+            created.append(example.name)
+        return tuple(created)
 
     def set_archived(self, strategy_id: str, archived: bool) -> StrategyView:
         self._strategy(strategy_id)

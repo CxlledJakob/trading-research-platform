@@ -73,6 +73,10 @@ export function cloneStrategy(
   return apiPost(`/library/${encodeURIComponent(strategyId)}/clone`, { version, name });
 }
 
+export function addExamples(): Promise<{ created: string[] }> {
+  return apiPost("/library/examples", {});
+}
+
 export function setArchived(strategyId: string, archived: boolean): Promise<LibraryStrategy> {
   const action = archived ? "archive" : "restore";
   return apiPost(`/library/${encodeURIComponent(strategyId)}/${action}`, {});

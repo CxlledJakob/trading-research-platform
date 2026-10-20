@@ -1,6 +1,6 @@
 """SQLite schema for asset master data, provider mappings, and update state."""
 
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8
 
 SCHEMA_SQL = """
 CREATE TABLE assets (
@@ -204,6 +204,36 @@ CREATE TABLE strategy_versions (
 
 ALTER TABLE backtest_runs ADD COLUMN library_strategy_id TEXT;
 ALTER TABLE backtest_runs ADD COLUMN library_version INTEGER;
+"""
+
+OPTIMIZER_SQL = """
+CREATE TABLE optimizer_jobs (
+    job_id TEXT PRIMARY KEY,
+    strategy_id TEXT NOT NULL REFERENCES strategies (strategy_id),
+    strategy_version INTEGER NOT NULL,
+    asset_id TEXT NOT NULL REFERENCES assets (asset_id),
+    data_mode TEXT NOT NULL CHECK (data_mode IN ('train', 'full')),
+    period_start TEXT NOT NULL,
+    period_end TEXT NOT NULL,
+    config TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (
+        status IN ('queued', 'running', 'done', 'failed')
+    ),
+    total INTEGER NOT NULL CHECK (total >= 1),
+    done INTEGER NOT NULL CHECK (done >= 0),
+    error TEXT,
+    created_at TEXT NOT NULL,
+    finished_at TEXT
+);
+
+CREATE TABLE optimizer_candidates (
+    job_id TEXT NOT NULL REFERENCES optimizer_jobs (job_id),
+    candidate INTEGER NOT NULL CHECK (candidate >= 0),
+    parameters TEXT NOT NULL,
+    metrics TEXT,
+    error TEXT,
+    PRIMARY KEY (job_id, candidate)
+);
 """
 
 ALERTS_SQL = """

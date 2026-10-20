@@ -10,7 +10,7 @@ import asyncio
 import logging
 import os
 from contextlib import asynccontextmanager
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -35,7 +35,10 @@ from app.api.dto import (
     CloneRequest,
     CostProfileResponse,
     DashboardResponse,
+    GridPreviewResponse,
+    GridRequest,
     HealthResponse,
+    JobResponse,
     LibraryResponse,
     LibraryStrategyResponse,
     NewStrategyRequest,
@@ -59,6 +62,8 @@ from app.api.dto import (
     builder_check_response,
     cost_response,
     dashboard_response,
+    grid_preview_response,
+    job_response,
     library_response,
     library_strategy_response,
     rate_response,
@@ -74,6 +79,7 @@ from app.application.alerts import AlertBook
 from app.application.errors import InvalidRequest, NotFound
 from app.application.library import Library
 from app.application.manual import ManualBooks
+from app.application.optimizer import GridRunner, Optimizer, default_workers
 from app.application.overview import Workspace
 from app.application.research import Research
 from app.infrastructure.config import load_env_file
@@ -88,18 +94,25 @@ _LOCAL_ORIGINS = (
 _LOG = logging.getLogger("app.api")
 
 
-def create_app(storage: Storage) -> FastAPI:
-    """Serve the research use cases from an open storage root."""
+def create_app(storage: Storage, optimizer_workers: int | None = None) -> FastAPI:
+    """Serve the research use cases from an open storage root.
+
+    Optimizer jobs left unfinished by an earlier process are marked failed.
+    """
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         configure_logging()
         _LOG.info("api ready")
         yield
+        app.state.optimizer.close()
         app.state.storage.close()
 
     app = FastAPI(title="Trading Research Platform", lifespan=lifespan)
     app.state.storage = storage
+    storage.optimizations.interrupt_unfinished(datetime.now(timezone.utc))
+    workers = default_workers() if optimizer_workers is None else optimizer_workers
+    app.state.optimizer = GridRunner(storage.root, workers)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=list(_LOCAL_ORIGINS),
@@ -190,6 +203,10 @@ def _router() -> APIRouter:
         created = library.create(body.name, body.program, parameters, body.notes)
         return library_strategy_response(created)
 
+    @router.post("/library/examples")
+    def add_library_examples(library: Library = Depends(_library)) -> dict[str, Any]:
+        return {"created": list(library.add_examples())}
+
     @router.get("/library/{strategy_id}", response_model=LibraryStrategyResponse)
     def get_library_strategy(
         strategy_id: str, library: Library = Depends(_library)
@@ -269,6 +286,39 @@ def _router() -> APIRouter:
     ) -> FileResponse:
         path = research.csv_file(run_id, kind)
         return FileResponse(path, media_type="text/csv", filename=path.name)
+
+    @router.post("/optimizations/check", response_model=GridPreviewResponse)
+    def check_optimization(
+        body: GridRequest, optimizer: Optimizer = Depends(_optimizer)
+    ) -> GridPreviewResponse:
+        return grid_preview_response(optimizer.check(body.to_input()))
+
+    @router.post("/optimizations", response_model=JobResponse)
+    def start_optimization(
+        body: GridRequest, optimizer: Optimizer = Depends(_optimizer)
+    ) -> JobResponse:
+        return job_response(optimizer.start(body.to_input()))
+
+    @router.get("/optimizations", response_model=list[JobResponse])
+    def list_optimizations(
+        optimizer: Optimizer = Depends(_optimizer),
+    ) -> list[JobResponse]:
+        return [job_response(view) for view in optimizer.jobs()]
+
+    @router.get("/optimizations/{job_id}", response_model=JobResponse)
+    def get_optimization(
+        job_id: str, optimizer: Optimizer = Depends(_optimizer)
+    ) -> JobResponse:
+        return job_response(optimizer.job(job_id))
+
+    @router.post(
+        "/optimizations/{job_id}/candidates/{candidate}/backtest",
+        response_model=RunDetailResponse,
+    )
+    def backtest_candidate(
+        job_id: str, candidate: int, optimizer: Optimizer = Depends(_optimizer)
+    ) -> RunDetailResponse:
+        return run_detail_response(optimizer.backtest(job_id, candidate))
 
     @router.get("/fx-rates", response_model=list[RateResponse])
     def list_fx_rates(books: ManualBooks = Depends(_books)) -> list[RateResponse]:
@@ -367,6 +417,10 @@ def _research(request: Request) -> Research:
 
 def _library(request: Request) -> Library:
     return Library(request.app.state.storage)
+
+
+def _optimizer(request: Request) -> Optimizer:
+    return Optimizer(request.app.state.storage, request.app.state.optimizer)
 
 
 def _books(request: Request) -> ManualBooks:

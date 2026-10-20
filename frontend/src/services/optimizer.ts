@@ -1,0 +1,107 @@
+import type { RunDetail } from "./backtests";
+import { apiGet, apiPost } from "./client";
+
+export type DataMode = "train" | "full";
+export type Direction = "maximize" | "minimize";
+export type Algorithm = "grid" | "tpe";
+
+export type GridRange = {
+  name: string;
+  enabled: boolean;
+  minimum: string | null;
+  maximum: string | null;
+  step: string | null;
+};
+
+export type GridRequest = {
+  strategy_id: string;
+  version: number;
+  asset_id: string;
+  data_mode: DataMode;
+  start: string | null;
+  end: string | null;
+  ranges: GridRange[];
+  metric: string;
+  direction: Direction;
+  sizing: {
+    method: string;
+    compounding: boolean;
+    units: string | null;
+    amount: string | null;
+    percent: string | null;
+    stop: null;
+  };
+  costs: { preset: string };
+  algorithm: Algorithm;
+  budget: string | null;
+  seed: string | null;
+};
+
+export type GridPreview = {
+  candidates: number;
+  limit: number;
+  period_start: string;
+  period_end: string;
+  daily_bars: number;
+  holdout_start: string | null;
+  grid_size: number;
+  algorithm: Algorithm;
+  requested_algorithm: Algorithm;
+};
+
+export type Candidate = {
+  candidate: number;
+  values: Record<string, number | string | boolean>;
+  metrics: Record<string, string | null>;
+  error: string | null;
+};
+
+export type GridJob = {
+  job_id: string;
+  strategy_id: string;
+  strategy_name: string;
+  strategy_version: number;
+  asset_id: string;
+  data_mode: DataMode;
+  period_start: string;
+  period_end: string;
+  metric: string;
+  direction: Direction;
+  ranges: GridRange[];
+  status: "queued" | "running" | "done" | "failed";
+  total: number;
+  done: number;
+  failed_candidates: number;
+  error: string | null;
+  created_at: string;
+  finished_at: string | null;
+  top: Candidate[];
+  algorithm: Algorithm;
+  requested_algorithm: Algorithm;
+  grid_size: number | null;
+  seed: number | null;
+  random_seed: boolean;
+};
+
+export function checkGrid(body: GridRequest): Promise<GridPreview> {
+  return apiPost("/optimizations/check", body);
+}
+
+export function startGrid(body: GridRequest): Promise<GridJob> {
+  return apiPost("/optimizations", body);
+}
+
+export function listGrids(): Promise<GridJob[]> {
+  return apiGet("/optimizations");
+}
+
+export function getGrid(jobId: string): Promise<GridJob> {
+  return apiGet(`/optimizations/${encodeURIComponent(jobId)}`);
+}
+
+export function backtestCandidate(jobId: string, candidate: number): Promise<RunDetail> {
+  return apiPost(
+    `/optimizations/${encodeURIComponent(jobId)}/candidates/${candidate}/backtest`,
+    {},
+  );
+}
