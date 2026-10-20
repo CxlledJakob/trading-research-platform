@@ -2,7 +2,7 @@
 
 Stand: 18.10.2026. Dieses Dokument ist die Grundlage, um V1 zu bewerten und danach V2 zu planen. Die Abschnitte 2 bis 17 beschreiben, was gebaut ist, wie es fachlich und technisch funktioniert, welche Entscheidungen gefallen sind und was schwach ist. Abschnitt 18 ist die Prüfliste für die eigene Bewertung. Abschnitt 19 sammelt den Stoff für eine V2-Planung und legt noch keine Reihenfolge fest.
 
-Die verbindliche Grundlage bleiben die fünf Dokumente unter `docs/source/` vom 12.10.2026. Dieses Dokument ersetzt sie nicht. Es ist der Abschlussbericht, den der Projektplan als Teil des Handoffs nennt und den WP20 als „Dokumentation“ verlangt, ohne Form oder Umfang festzulegen. Ein Git-Tag `v1.0.0` wurde nicht gesetzt.
+Die verbindliche Grundlage bleiben die fünf V1-Dokumente unter `docs/source/` vom 12.10.2026, heute mit der Endung `_v1_0.md` beziehungsweise `_v1.md`. Dieses Dokument ersetzt sie nicht. Es ist der Abschlussbericht, den der Projektplan als Teil des Handoffs nennt und den WP20 als „Dokumentation“ verlangt, ohne Form oder Umfang festzulegen. Das Git-Tag `v1.0.0` auf `f4c7763` wurde am 20.10.2026 mit WP00 der V2 gesetzt.
 
 ## 1. Was die Quelldokumente zum Schluss verlangen
 

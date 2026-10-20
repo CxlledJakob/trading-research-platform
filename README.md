@@ -183,7 +183,7 @@ Marktdaten und Exporte unter `data/` bleiben lokal und werden nicht versioniert.
 
 ## Spezifikation
 
-Die verbindlichen Dokumente der Version 2.0 liegen unter `docs/source/`. Der Stand nach WP20 steht in `docs/v1-stand.md`: Technik und Fachlichkeit in den Abschnitten 2 bis 17, die Prüfliste für die eigene Bewertung in Abschnitt 18, der Stoff für eine V2-Planung in Abschnitt 19.
+Die verbindlichen Dokumente liegen unter `docs/source/`. `docs/source/README.md` trennt die gültigen V2-Dokumente von den eingefrorenen V1-Dokumenten. V1 ist mit dem Tag `v1.0.0` eingefroren. Der Stand nach WP20 steht in `docs/v1-stand.md`: Technik und Fachlichkeit in den Abschnitten 2 bis 17, die Prüfliste für die eigene Bewertung in Abschnitt 18, der Stoff für eine V2-Planung in Abschnitt 19. Baseline, Known Issues und Entscheidungen für V2 stehen in `docs/v2/wp00-baseline.md`.
 
 ## Umfang von WP0
 
