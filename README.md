@@ -51,11 +51,11 @@ Das Skript schreibt die Capability-Matrix nach `docs/wp1/`. Rohantworten und Zwi
 
 ## WP2 Core Domain
 
-Die Typen für Identität, Geld, Menge, Asset, Zeit, Timeframe und Bar liegen unter `backend/app/domain/`. Ein einzelnes Wertpapier rechnet in seiner eigenen Währung. Der Startwert dafür ist 10000 in dieser Währung. Eine Umrechnung zwischen Währungen ist nicht Teil von V1.
+Die Typen für Identität, Geld, Menge, Asset, Zeit, Timeframe und Bar liegen unter `backend/app/domain/`. Ein einzelnes Wertpapier rechnet in seiner eigenen Währung. Der Startwert dafür ist 10000 in dieser Währung. Ein Backtest bleibt in dieser Währung. Nur die manuellen Konten rechnen einen gespeicherten Euro-Kurs in Euro um.
 
 ## WP3 Storage
 
-`open_storage` öffnet ein Datenverzeichnis. Die Stammdaten und die Provider-Symbol-Zuordnung liegen in `platform.sqlite`. OHLCV-Bars liegen als Parquet unter `market/{asset_id}/{timeframe}/{adjustment}.parquet`. Beides bleibt lokal und wird nicht versioniert. Die Starterliste wird hier nicht als Stammdaten eingespielt.
+`open_storage` öffnet ein Datenverzeichnis. Die Stammdaten und die Provider-Symbol-Zuordnung liegen in `platform.sqlite`. OHLCV-Bars liegen als Parquet unter `market/{asset_id}/{timeframe}/{adjustment}.parquet`. Beides bleibt lokal und wird nicht versioniert. Die Starterliste schreibt `python -m scripts.seed_starter`, beschrieben unter WP20.
 
 ## WP4 Provider-Adapter
 
@@ -107,7 +107,7 @@ uv run uvicorn app.api.app:create_default_app --factory --host 127.0.0.1 --port 
 
 Danach zeigt `http://127.0.0.1:8000/docs` die Endpunkte. Der Server öffnet `data/` im Repository. `TRP_DATA_DIR` setzt ein anderes Verzeichnis.
 
-`GET /assets` und `GET /assets/{id}` lesen die Stammdaten. `GET /assets/{id}/bars` und `GET /assets/{id}/analysis` lesen die gespeicherte Serie im Adjustment des Asset-Typs und berechnen SMA, RSI und MACD. `GET /strategies` nennt `sma_cross` und `protected_entry`. `GET /cost-profiles?currency=EUR` nennt die Profile `zero`, `trade_republic` und `ing`. `POST /backtests` führt eine dieser Strategien auf den gespeicherten Daily-Bars aus, legt Lauf, Journal, Equity und Ablehnungen in SQLite ab und schreibt die drei CSVs nach `data/exports/`. `GET /backtests` listet die Läufe, `GET /backtests/{run_id}` liest einen Lauf vollständig. `GET /watchlist` zeigt die gespeicherten Assets. `GET /accounts/portfolio` und `GET /accounts/paper` lesen die manuellen Konten, `POST /accounts/{name}/trades` bucht einen Trade. `GET /fx-rates` und `POST /fx-rates` speichern den Euro-Kurs je Währung. `GET /alerts` liest Regeln und Auslösungen. `POST /alerts/rules` speichert eine Regel, `POST /alerts/evaluate` prüft sie gegen den letzten Daily-Bar. Dashboard und Einstellungen folgen. Das Datenupdate bleibt `python -m scripts.run_data_update`.
+`GET /assets` und `GET /assets/{id}` lesen die Stammdaten. `GET /assets/{id}/bars` und `GET /assets/{id}/analysis` lesen die gespeicherte Serie im Adjustment des Asset-Typs und berechnen SMA, RSI und MACD. `GET /strategies` nennt `sma_cross` und `protected_entry`. `GET /cost-profiles?currency=EUR` nennt die Profile `zero`, `trade_republic` und `ing`. `POST /backtests` führt eine dieser Strategien auf den gespeicherten Daily-Bars aus, legt Lauf, Journal, Equity und Ablehnungen in SQLite ab und schreibt die drei CSVs nach `data/exports/`. `GET /backtests` listet die Läufe, `GET /backtests/{run_id}` liest einen Lauf vollständig. `GET /watchlist` zeigt die gespeicherten Assets. `GET /accounts/portfolio` und `GET /accounts/paper` lesen die manuellen Konten, `POST /accounts/{name}/trades` bucht einen Trade. `GET /fx-rates` und `POST /fx-rates` speichern den Euro-Kurs je Währung. `GET /alerts` liest Regeln und Auslösungen. `POST /alerts/rules` speichert eine Regel, `POST /alerts/evaluate` prüft sie gegen den letzten Daily-Bar. `GET /dashboard` und `GET /settings` lesen die Übersicht und die Einstellungen. `POST /data-update` stößt dasselbe Update an wie `python -m scripts.run_data_update`. Ein langer Lauf hält die API für diese Zeit fest.
 
 ## WP13 React-Shell
 
@@ -130,7 +130,7 @@ Im Repository-Root legt `python -m scripts.seed_demo_chart` eine inaktive Serie 
 
 ## WP15 Watchlist
 
-Die Watchlist ist eine Tabelle der gespeicherten Assets. Jede Zeile zeigt Kurs, Änderung in der Währung, Änderung in Prozent, SMA 50/100/200 in derselben Währung, Trend, RSI und MACD vom letzten Daily-Bar. Die Änderung ist der letzte Schluss gegen den vorherigen Schluss. Fehlende Bars oder noch nicht berechnete Indikatoren lassen die Zelle leer. Spaltenauswahl und eigene Indikatoren je Asset folgen später. Das Symbol öffnet den Chart.
+Die Watchlist ist eine Tabelle der gespeicherten Assets. Jede Zeile zeigt Kurs, Änderung in der Währung, Änderung in Prozent, SMA 50/100/200 in derselben Währung, Trend, RSI und MACD vom letzten Daily-Bar. Die Änderung ist der letzte Schluss gegen den vorherigen Schluss. Fehlende Bars oder noch nicht berechnete Indikatoren lassen die Zelle leer. Spaltenauswahl und eigene Indikatoren je Asset folgen später. Das Symbol öffnet den Chart. Der letzte Zeilenstand wird unter `data/market/watchlist_cache.json` gemerkt und gilt, solange die Kursdatei unverändert ist.
 
 ## WP16 Backtest-Seite
 
@@ -183,7 +183,7 @@ Marktdaten und Exporte unter `data/` bleiben lokal und werden nicht versioniert.
 
 ## Spezifikation
 
-Die verbindlichen Dokumente der Version 2.0 liegen unter `docs/source/`.
+Die verbindlichen Dokumente der Version 2.0 liegen unter `docs/source/`. Der Stand nach WP20 steht in `docs/v1-stand.md`: Technik und Fachlichkeit in den Abschnitten 2 bis 17, die Prüfliste für die eigene Bewertung in Abschnitt 18, der Stoff für eine V2-Planung in Abschnitt 19.
 
 ## Umfang von WP0
 
