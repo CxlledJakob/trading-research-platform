@@ -400,6 +400,29 @@ def test_bad_objectives_and_constraints_are_rejected(tmp_path) -> None:
     assert "at most one bound" in answers[4].text
 
 
+def test_candidate_points_follow_the_score(tmp_path) -> None:
+    ranges = [{"name": "level", "minimum": "90", "maximum": "120", "step": "10"}]
+    with _client(tmp_path) as client:
+        strategy_id = _strategy(client)
+        started = client.post(
+            "/optimizations", json=_grid(strategy_id, ranges=ranges)
+        ).json()
+        job = _finished(client, started["job_id"])
+        points = client.get(f"/optimizations/{job['job_id']}/candidates").json()
+        missing = client.get("/optimizations/missing/candidates")
+
+    order = [
+        (Decimal(point["score"]), point["valid"], point["candidate"])
+        for point in points
+    ]
+    assert len(points) == 4
+    assert order == sorted(order, key=lambda item: (not item[1], -item[0], item[2]))
+    assert points[0]["candidate"] == job["top"][0]["candidate"]
+    assert points[0]["valid"] is True
+    assert "level" in points[0]["values"]
+    assert missing.status_code == 404
+
+
 def test_holdout_opens_once_for_the_recommendation(tmp_path) -> None:
     with _client(tmp_path) as client:
         strategy_id = _strategy(client)

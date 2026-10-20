@@ -140,6 +140,18 @@ export function getGrid(jobId: string): Promise<GridJob> {
   return apiGet(`/optimizations/${encodeURIComponent(jobId)}`);
 }
 
+export type CandidatePoint = {
+  candidate: number;
+  values: Record<string, number | string | boolean>;
+  score: string;
+  valid: boolean;
+  error: string | null;
+};
+
+export function listCandidates(jobId: string): Promise<CandidatePoint[]> {
+  return apiGet(`/optimizations/${encodeURIComponent(jobId)}/candidates`);
+}
+
 export function openHoldout(jobId: string): Promise<GridJob> {
   return apiPost(`/optimizations/${encodeURIComponent(jobId)}/holdout`, {});
 }

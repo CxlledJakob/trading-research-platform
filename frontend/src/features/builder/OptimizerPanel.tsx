@@ -13,6 +13,7 @@ import {
   backtestCandidate,
   checkGrid,
   getGrid,
+  listCandidates,
   listGrids,
   openHoldout,
   startGrid,
@@ -20,6 +21,8 @@ import {
   type GridPreview,
 } from "../../services/optimizer";
 import type { Origin, TestRunForm } from "./builderModel";
+import { OptimizerCharts } from "./OptimizerCharts";
+import type { VisualPoint } from "./optimizerVisual";
 import {
   ALGORITHMS,
   BOUNDS,
@@ -96,6 +99,7 @@ export function OptimizerPanel({
   const [preview, setPreview] = useState<GridPreview | null>(null);
   const [jobs, setJobs] = useState<GridJob[]>([]);
   const [job, setJob] = useState<GridJob | null>(null);
+  const [points, setPoints] = useState<VisualPoint[]>([]);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -192,7 +196,29 @@ export function OptimizerPanel({
   }, [strategy, version]);
 
   const jobId = job?.job_id ?? null;
+  const finished = job?.status === "done";
   const running = job !== null && isActive(job);
+  useEffect(() => {
+    if (jobId === null || !finished) {
+      setPoints([]);
+      return;
+    }
+    let active = true;
+    listCandidates(jobId)
+      .then((rows) => {
+        if (active) {
+          setPoints(rows.map((row) => ({ ...row, score: Number(row.score) })));
+        }
+      })
+      .catch((error) => {
+        if (active) {
+          setMessage(errorText(error));
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [jobId, finished]);
   useEffect(() => {
     if (jobId === null || !running) {
       return;
@@ -758,6 +784,14 @@ export function OptimizerPanel({
           busy={busy}
           onOpenCandidate={(candidate) => void openCandidate(candidate)}
           onHoldout={() => void openLockedHoldout()}
+        />
+      ) : null}
+      {points.length > 0 ? (
+        <OptimizerCharts
+          points={points}
+          recommended={job?.recommendation?.candidate ?? null}
+          busy={busy}
+          onOpen={(candidate) => void openCandidate(candidate)}
         />
       ) : null}
 

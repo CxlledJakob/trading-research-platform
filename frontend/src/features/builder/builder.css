@@ -613,6 +613,87 @@ tr.has-problem input,
   max-width: 32rem;
 }
 
+.optimizer-charts,
+.optimizer-heatmap,
+.optimizer-rank,
+.optimizer-all {
+  margin-top: 16px;
+}
+
+.optimizer-charts h2,
+.optimizer-charts h3 {
+  font-size: 1rem;
+  margin: 0 0 6px;
+}
+
+.optimizer-rank button,
+.optimizer-heat button {
+  background: transparent;
+  color: inherit;
+  border: 1px solid var(--line);
+  text-align: left;
+}
+
+.optimizer-rank button {
+  display: grid;
+  grid-template-columns: 6rem 1fr 4.5rem;
+  gap: 8px;
+  align-items: center;
+  width: min(36rem, 100%);
+  margin: 0 0 4px;
+  padding: 3px 6px;
+}
+
+.optimizer-rank-track {
+  display: block;
+  height: 0.7rem;
+  background: var(--bg);
+}
+
+.optimizer-rank-bar {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+
+.optimizer-rank-invalid {
+  background: var(--line);
+}
+
+.optimizer-axes {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.optimizer-heat {
+  display: grid;
+  gap: 2px;
+  align-items: stretch;
+  overflow: auto;
+  max-width: 100%;
+}
+
+.optimizer-heat-label {
+  color: var(--muted);
+  font-size: 0.75rem;
+  padding: 2px 4px;
+}
+
+.optimizer-heat button {
+  min-height: 1.7rem;
+  font-size: 0.7rem;
+  padding: 2px;
+  text-align: center;
+}
+
+.optimizer-pick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
 .optimizer-holdout {
   margin-top: 12px;
 }

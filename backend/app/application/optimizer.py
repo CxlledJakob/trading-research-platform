@@ -190,6 +190,18 @@ class CandidateView:
 
 
 @dataclass(frozen=True, slots=True)
+class PointView:
+    """One tested candidate for the charts. ``valid`` is false when it breaks
+    a constraint or the run failed."""
+
+    candidate: int
+    values: dict[str, Any]
+    score: Decimal
+    valid: bool
+    error: str | None
+
+
+@dataclass(frozen=True, slots=True)
 class JobView:
     job: StoredJob
     strategy_name: str
@@ -443,6 +455,31 @@ class Optimizer:
 
     def job(self, job_id: str) -> JobView:
         return self._view(self._job(job_id), ranked=True)
+
+    def points(self, job_id: str) -> tuple[PointView, ...]:
+        """Every tested candidate, best valid score first."""
+        job = self._job(job_id)
+        config = json.loads(job.config)
+        objective, constraints = _stored_goal(config)
+        rows = self._storage.optimizations.candidates(job_id)
+        by_number = {row.candidate: row for row in rows}
+        scored = rank_scored(
+            score(
+                objective,
+                constraints,
+                [(row.candidate, metric_values(row)) for row in rows],
+            )
+        )
+        return tuple(
+            PointView(
+                item.candidate,
+                json.loads(by_number[item.candidate].parameters),
+                item.score,
+                item.valid and by_number[item.candidate].error is None,
+                by_number[item.candidate].error,
+            )
+            for item in scored
+        )
 
     def holdout(self, job_id: str) -> JobView:
         """Evaluate the locked test window of the recommended candidate once."""

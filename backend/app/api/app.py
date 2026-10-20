@@ -43,6 +43,7 @@ from app.api.dto import (
     LibraryStrategyResponse,
     NewStrategyRequest,
     NewVersionRequest,
+    PointResponse,
     RateRequest,
     RateResponse,
     RunDetailResponse,
@@ -66,6 +67,7 @@ from app.api.dto import (
     job_response,
     library_response,
     library_strategy_response,
+    point_response,
     rate_response,
     run_detail_response,
     run_summary_response,
@@ -310,6 +312,15 @@ def _router() -> APIRouter:
         job_id: str, optimizer: Optimizer = Depends(_optimizer)
     ) -> JobResponse:
         return job_response(optimizer.job(job_id))
+
+    @router.get(
+        "/optimizations/{job_id}/candidates",
+        response_model=list[PointResponse],
+    )
+    def list_candidates(
+        job_id: str, optimizer: Optimizer = Depends(_optimizer)
+    ) -> list[PointResponse]:
+        return [point_response(point) for point in optimizer.points(job_id)]
 
     @router.post("/optimizations/{job_id}/holdout", response_model=JobResponse)
     def open_holdout(

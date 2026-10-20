@@ -21,6 +21,7 @@ from app.application.optimizer import (
     GridInput,
     GridPreview,
     JobView,
+    PointView,
     TermInput,
 )
 from app.application.overview import Overview, SettingsView, UpdateReport
@@ -446,6 +447,24 @@ class RecommendationResponse(BaseModel):
     stability: str | None = None
     neighbours: int | None = None
     validation_score: str | None = None
+
+
+class PointResponse(BaseModel):
+    candidate: int
+    values: dict[str, Any]
+    score: str
+    valid: bool
+    error: str | None
+
+
+def point_response(point: PointView) -> PointResponse:
+    return PointResponse(
+        candidate=point.candidate,
+        values=point.values,
+        score=_score_text(point.score),
+        valid=point.valid,
+        error=point.error,
+    )
 
 
 class OosResponse(BaseModel):
