@@ -4,6 +4,11 @@ import { apiGet, apiPost } from "./client";
 export type DataMode = "train" | "full";
 export type Direction = "maximize" | "minimize";
 export type Algorithm = "grid" | "tpe";
+export type Bound = ">=" | "<=";
+export type ConstraintStatus = "satisfied" | "violated" | "undefined";
+
+export type ObjectiveTerm = { metric: string; direction: Direction; weight: string };
+export type GridConstraint = { metric: string; bound: Bound; limit: string };
 
 export type GridRange = {
   name: string;
@@ -21,8 +26,8 @@ export type GridRequest = {
   start: string | null;
   end: string | null;
   ranges: GridRange[];
-  metric: string;
-  direction: Direction;
+  objective: ObjectiveTerm[];
+  constraints: GridConstraint[];
   sizing: {
     method: string;
     compounding: boolean;
@@ -54,6 +59,15 @@ export type Candidate = {
   values: Record<string, number | string | boolean>;
   metrics: Record<string, string | null>;
   error: string | null;
+  score: string;
+  constraints: ConstraintStatus[];
+  valid: boolean;
+};
+
+export type Recommendation = {
+  candidate: number;
+  stability: string;
+  neighbours: number;
 };
 
 export type GridJob = {
@@ -65,17 +79,19 @@ export type GridJob = {
   data_mode: DataMode;
   period_start: string;
   period_end: string;
-  metric: string;
-  direction: Direction;
+  objective: ObjectiveTerm[];
+  constraints: GridConstraint[];
   ranges: GridRange[];
   status: "queued" | "running" | "done" | "failed";
   total: number;
   done: number;
   failed_candidates: number;
+  valid_candidates: number;
   error: string | null;
   created_at: string;
   finished_at: string | null;
   top: Candidate[];
+  recommendation: Recommendation | null;
   algorithm: Algorithm;
   requested_algorithm: Algorithm;
   grid_size: number | null;

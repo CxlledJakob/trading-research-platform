@@ -4,7 +4,12 @@ import type { SavedVersion } from "../../services/library";
 import type { GridJob, GridPreview } from "../../services/optimizer";
 import {
   algorithmText,
+  constraintText,
   dataModeLabel,
+  newTerm,
+  objectiveText,
+  percentToFraction,
+  resultMetrics,
   defaultDirection,
   errorLabel,
   gridBody,
@@ -52,8 +57,11 @@ const form: OptimizerForm = {
   start: "2020-01-01",
   end: "",
   dataMode: "train",
-  metric: "sharpe",
-  direction: "maximize",
+  terms: [{ metric: "sharpe", direction: "maximize", weight: " 2 " }],
+  constraints: [
+    { metric: "max_drawdown", bound: "<=", limit: "12,5" },
+    { metric: "trade_count", bound: ">=", limit: " 10 " },
+  ],
   algorithm: "grid",
   budget: "100",
   seedMode: "fixed",
@@ -94,6 +102,40 @@ describe("optimizer model", () => {
       stop: null,
     });
     expect(body.costs).toEqual({ preset: "ing" });
+    expect(body.objective).toEqual([{ metric: "sharpe", direction: "maximize", weight: "2" }]);
+    expect(body.constraints).toEqual([
+      { metric: "max_drawdown", bound: "<=", limit: "0.125" },
+      { metric: "trade_count", bound: ">=", limit: "10" },
+    ]);
+  });
+
+  it("turns percent into exact fractions", () => {
+    expect(
+      ["25", "12.5", "150", "0", "0.5", "-10", "abc"].map(percentToFraction),
+    ).toEqual(["0.25", "0.125", "1.5", "0", "0.005", "-0.1", "abc"]);
+  });
+
+  it("describes objective and constraints and picks free metrics", () => {
+    const terms = [
+      { metric: "net_profit", direction: "maximize" as const, weight: "2" },
+      { metric: "max_drawdown", direction: "minimize" as const, weight: "1" },
+    ];
+    const job = {
+      objective: terms,
+      constraints: [{ metric: "trade_count", bound: ">=" as const, limit: "5" }],
+    } as GridJob;
+
+    expect(objectiveText(terms)).toBe("2 × Nettogewinn ↑ + 1 × Max. Drawdown ↓");
+    expect(constraintText({ metric: "max_drawdown", bound: "<=", limit: "0.25" })).toBe(
+      "Max. Drawdown höchstens 25.00 %",
+    );
+    expect(resultMetrics(job, ["net_profit", "sharpe"])).toEqual([
+      "net_profit",
+      "max_drawdown",
+      "trade_count",
+      "sharpe",
+    ]);
+    expect(newTerm(terms)).toEqual({ metric: "return", direction: "maximize", weight: "1" });
   });
 
   it("names the two data bases and the default directions", () => {
@@ -110,9 +152,17 @@ describe("optimizer model", () => {
     expect(metricText("trade_count", "3")).toBe("3");
     expect(metricText("sharpe", null)).toBe("–");
     expect(metricText("net_profit", "1234.5")).toBe("1234.50");
-    expect(valuesText({ candidate: 0, values: { a: 5, b: true }, metrics: {}, error: null })).toBe(
-      "a = 5, b = Ja",
-    );
+    expect(
+      valuesText({
+        candidate: 0,
+        values: { a: 5, b: true },
+        metrics: {},
+        error: null,
+        score: "1.0000",
+        constraints: [],
+        valid: true,
+      }),
+    ).toBe("a = 5, b = Ja");
     expect(progressText(job)).toBe("7 / 21 Kandidaten (33 %)");
     expect(errorLabel("interrupted by a restart")).toContain("Neustart");
     expect(errorLabel("anderes")).toBe("anderes");

@@ -1,5 +1,8 @@
 """Optimizer for saved builder versions.
 
+The ranking follows the objective score under the hard constraints, and a
+recommended candidate comes from the top five; see ``scoring``.
+
 A job searches a narrowed grid on one asset, either every candidate or a
 TPE search within a budget of candidates. A budget that covers the grid
 runs the grid. A TPE job without a seed draws one and stores it. The data
@@ -20,7 +23,7 @@ import queue
 import secrets
 import threading
 import uuid
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from concurrent.futures import Future, ProcessPoolExecutor, as_completed
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass
@@ -29,7 +32,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
-from app.application.builder import BUILDER, builder_sizer, space
+from app.application.builder import BUILDER, builder_sizer, parameter_set, space
 from app.application.errors import InvalidRequest, NotFound
 from app.application.grid_worker import (
     Plan,
@@ -39,7 +42,7 @@ from app.application.grid_worker import (
 )
 from app.application.library import Library
 from app.application.research import BacktestInput, Research, build_costs
-from app.application.search import Batch, GridSearch, TpeSearch
+from app.application.search import Batch, GridSearch, TpeSearch, metric_values
 from app.application.strategies import CostInput, SizingInput, StrategyInput
 from app.domain.research.experiment import TOP_CANDIDATES, Algorithm
 from app.domain.research.grid import (
@@ -47,11 +50,21 @@ from app.domain.research.grid import (
     Range,
     check_size,
     narrow,
-    rank,
     train_count,
 )
-from app.domain.research.objective import Direction, Metric
-from app.domain.research.parameters import ParameterSpace
+from app.domain.research.objective import (
+    Bound,
+    Constraint,
+    ConstraintStatus,
+    Direction,
+    Metric,
+    Objective,
+    ObjectiveTerm,
+    unique_constraints,
+)
+from app.domain.research.parameters import ParameterSet, ParameterSpace
+from app.domain.research.scoring import Recommendation, Scored, recommend, score
+from app.domain.research.scoring import ranked as rank_scored
 from app.infrastructure.storage import open_storage
 from app.infrastructure.storage.optimizations import (
     DONE,
@@ -90,6 +103,20 @@ def default_workers() -> int:
 
 
 @dataclass(frozen=True, slots=True)
+class TermInput:
+    metric: str
+    direction: str
+    weight: str = "1"
+
+
+@dataclass(frozen=True, slots=True)
+class ConstraintInput:
+    metric: str
+    bound: str
+    limit: str
+
+
+@dataclass(frozen=True, slots=True)
 class GridInput:
     strategy_id: str
     version: int
@@ -98,10 +125,10 @@ class GridInput:
     start: datetime | None
     end: datetime | None
     ranges: tuple[Range, ...]
-    metric: str
-    direction: str
+    objective: tuple[TermInput, ...]
     sizing: SizingInput
     costs: CostInput
+    constraints: tuple[ConstraintInput, ...] = ()
     algorithm: str = GRID
     budget: int | None = None
     seed: int | None = None
@@ -128,17 +155,22 @@ class CandidateView:
     values: dict[str, Any]
     metrics: dict[str, str | None]
     error: str | None
+    score: Decimal
+    statuses: tuple[ConstraintStatus, ...]
+    valid: bool
 
 
 @dataclass(frozen=True, slots=True)
 class JobView:
     job: StoredJob
     strategy_name: str
-    metric: str
-    direction: str
+    objective: Objective
+    constraints: tuple[Constraint, ...]
     ranges: tuple[Range, ...]
     failed_candidates: int
+    valid_candidates: int
     top: tuple[CandidateView, ...]
+    recommendation: Recommendation | None
     algorithm: str
     requested_algorithm: str
     grid_size: int | None
@@ -151,8 +183,8 @@ class _Prepared:
     plan: Plan
     grid: ParameterSpace
     preview: GridPreview
-    metric: Metric
-    direction: Direction
+    objective: Objective
+    constraints: tuple[Constraint, ...]
 
 
 class GridRunner:
@@ -296,8 +328,8 @@ class Optimizer:
                 prepared.grid,
                 preview.candidates,
                 seed,
-                prepared.metric.value,
-                prepared.direction,
+                prepared.objective,
+                prepared.constraints,
             )
             if preview.algorithm == TPE
             else GridSearch(prepared.grid)
@@ -361,26 +393,32 @@ class Optimizer:
         config = json.loads(job.config)
         stored = self._storage.strategies.get(job.strategy_id)
         name = job.strategy_id if stored is None else stored.name
+        objective, constraints = _stored_goal(config)
+        ranges = tuple(Range(**item) for item in config["ranges"])
         rows = self._storage.optimizations.candidates(job.job_id) if ranked else ()
-        top: tuple[CandidateView, ...] = ()
-        if rows:
-            by_number = {row.candidate: row for row in rows}
-            metric = config["metric"]
-            order = rank(
-                [(row.candidate, _score(row, metric)) for row in rows],
-                Direction(config["direction"]),
-            )
-            top = tuple(
-                _candidate_view(by_number[number]) for number in order[:TOP_CANDIDATES]
-            )
+        scored = score(
+            objective,
+            constraints,
+            [(row.candidate, metric_values(row)) for row in rows],
+        )
+        best = rank_scored(scored)[:TOP_CANDIDATES]
+        by_number = {row.candidate: row for row in rows}
+        recommendation: Recommendation | None = None
+        if any(item.valid for item in best):
+            grid, values = self._tested(job, ranges, rows)
+            recommendation = recommend(best, scored, values, grid)
         return JobView(
             job=job,
             strategy_name=name,
-            metric=config["metric"],
-            direction=config["direction"],
-            ranges=tuple(Range(**item) for item in config["ranges"]),
+            objective=objective,
+            constraints=constraints,
+            ranges=ranges,
             failed_candidates=sum(1 for row in rows if row.error is not None),
-            top=top,
+            valid_candidates=sum(1 for item in scored if item.valid),
+            top=tuple(
+                _candidate_view(by_number[item.candidate], item) for item in best
+            ),
+            recommendation=recommendation,
             algorithm=config.get("algorithm", GRID),
             requested_algorithm=config.get("requested_algorithm", GRID),
             grid_size=config.get("grid_size"),
@@ -388,11 +426,22 @@ class Optimizer:
             random_seed=config.get("random_seed", False),
         )
 
+    def _tested(
+        self, job: StoredJob, ranges: tuple[Range, ...], rows: Sequence[StoredCandidate]
+    ) -> tuple[ParameterSpace, dict[int, ParameterSet]]:
+        """The searched grid and the typed values of each tested candidate."""
+        version = self._library.program(job.strategy_id, job.strategy_version)
+        base = space(version.parameters)
+        values = {
+            row.candidate: parameter_set(base, json.loads(row.parameters))
+            for row in rows
+        }
+        return narrow(base, ranges), values
+
     def _prepare(self, request: GridInput) -> _Prepared:
         if request.data_mode not in (TRAIN, FULL):
             raise InvalidRequest("data mode must be train or full")
-        metric = _parse(Metric, request.metric, "metric")
-        direction = _parse(Direction, request.direction, "direction")
+        objective, constraints = _goal(request.objective, request.constraints)
         if request.seed is not None and request.seed < 0:
             raise InvalidRequest("seed must not be negative")
         version = self._library.program(request.strategy_id, request.version)
@@ -448,7 +497,68 @@ class Optimizer:
             algorithm,
             request.algorithm,
         )
-        return _Prepared(plan, grid, preview, metric, direction)
+        return _Prepared(plan, grid, preview, objective, constraints)
+
+
+def _goal(
+    terms: Sequence[TermInput], bounds: Sequence[ConstraintInput]
+) -> tuple[Objective, tuple[Constraint, ...]]:
+    """Objective and constraints of a request."""
+    try:
+        objective = Objective(
+            tuple(
+                ObjectiveTerm(
+                    _parse(Metric, term.metric, "metric"),
+                    _parse(Direction, term.direction, "direction"),
+                    _number(term.weight, "weight"),
+                )
+                for term in terms
+            )
+        )
+        constraints = tuple(
+            Constraint(
+                _parse(Metric, item.metric, "metric"),
+                _parse(Bound, item.bound, "bound"),
+                _number(item.limit, "limit"),
+            )
+            for item in bounds
+        )
+        unique_constraints(constraints)
+    except (TypeError, ValueError) as exc:
+        raise InvalidRequest(str(exc)) from exc
+    return objective, constraints
+
+
+def _stored_goal(config: dict[str, Any]) -> tuple[Objective, tuple[Constraint, ...]]:
+    """A job before WP11 stored one metric and direction."""
+    terms = config.get("objective") or [
+        {"metric": config["metric"], "direction": config["direction"], "weight": "1"}
+    ]
+    objective = Objective(
+        tuple(
+            ObjectiveTerm(
+                Metric(item["metric"]),
+                Direction(item["direction"]),
+                Decimal(item["weight"]),
+            )
+            for item in terms
+        )
+    )
+    constraints = tuple(
+        Constraint(Metric(item["metric"]), Bound(item["bound"]), Decimal(item["limit"]))
+        for item in config.get("constraints", [])
+    )
+    return objective, constraints
+
+
+def _number(text: str, label: str) -> Decimal:
+    try:
+        number = Decimal(text.strip())
+    except (ArithmeticError, AttributeError) as exc:
+        raise InvalidRequest(f"{label} must be a number") from exc
+    if not number.is_finite():
+        raise InvalidRequest(f"{label} must be a number")
+    return number
 
 
 def _plan_search(
@@ -483,13 +593,27 @@ def _config(request: GridInput, prepared: _Prepared, seed: int) -> str:
     return json.dumps(
         {
             "algorithm": preview.algorithm,
+            "constraints": [
+                {
+                    "bound": item.bound.value,
+                    "limit": format(item.limit, "f"),
+                    "metric": item.metric.value,
+                }
+                for item in prepared.constraints
+            ],
             "costs": asdict(request.costs),
-            "direction": prepared.direction.value,
             "grid_size": preview.grid_size,
             "holdout_start": None
             if preview.holdout_start is None
             else preview.holdout_start.isoformat(),
-            "metric": prepared.metric.value,
+            "objective": [
+                {
+                    "direction": term.direction.value,
+                    "metric": term.metric.value,
+                    "weight": format(term.weight, "f"),
+                }
+                for term in prepared.objective.terms
+            ],
             "random_seed": searched and request.seed is None,
             "ranges": [asdict(item) for item in request.ranges],
             "requested_algorithm": request.algorithm,
@@ -500,19 +624,15 @@ def _config(request: GridInput, prepared: _Prepared, seed: int) -> str:
     )
 
 
-def _score(row: StoredCandidate, metric: str) -> Decimal | None:
-    if row.metrics is None:
-        return None
-    value = json.loads(row.metrics).get(metric)
-    return None if value is None else Decimal(value)
-
-
-def _candidate_view(row: StoredCandidate) -> CandidateView:
+def _candidate_view(row: StoredCandidate, scored: Scored) -> CandidateView:
     return CandidateView(
         candidate=row.candidate,
         values=json.loads(row.parameters),
         metrics={} if row.metrics is None else json.loads(row.metrics),
         error=row.error,
+        score=scored.score,
+        statuses=scored.statuses,
+        valid=scored.valid,
     )
 
 

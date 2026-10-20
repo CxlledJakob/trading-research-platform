@@ -2,8 +2,8 @@
 
 The optimizer maximizes an objective subject to constraints. An objective is
 a list of metrics, each with an explicit direction and a positive weight, so
-the score is transparent and can be stored with the result. How the terms
-are combined into one score is defined with the scoring in WP11. A
+the score is transparent and can be stored with the result. ``scoring``
+combines the terms into one score. A
 constraint is a hard bound on one metric. A metric without a value, for
 example a profit factor without losing trades, is reported as undefined and
 never silently counted as satisfied. The metric values come from the

@@ -15,7 +15,13 @@ from app.application.alerts import AlertSnapshot, ConditionInput
 from app.application.builder import BuilderCheck, ParameterInput
 from app.application.library import LibraryOverview, StrategyView, VersionView
 from app.application.manual import BookView, PositionView, RateView
-from app.application.optimizer import GridInput, GridPreview, JobView
+from app.application.optimizer import (
+    ConstraintInput,
+    GridInput,
+    GridPreview,
+    JobView,
+    TermInput,
+)
 from app.application.overview import Overview, SettingsView, UpdateReport
 from app.application.research import (
     AssetView,
@@ -309,8 +315,26 @@ class RangeRequest(BaseModel):
     step: str | None = None
 
 
+class TermRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    metric: str
+    direction: Literal["maximize", "minimize"]
+    weight: str = "1"
+
+
+class ConstraintRequest(BaseModel):
+    """A hard bound; fractions such as drawdown are given as 0.25 for 25 %."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    metric: str
+    bound: Literal[">=", "<="]
+    limit: str
+
+
 class GridRequest(BaseModel):
-    """A grid search over a saved builder version on one asset."""
+    """A search over a saved builder version on one asset."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -321,8 +345,8 @@ class GridRequest(BaseModel):
     start: datetime | None = None
     end: datetime | None = None
     ranges: list[RangeRequest] = Field(default_factory=list)
-    metric: str
-    direction: Literal["maximize", "minimize"]
+    objective: list[TermRequest]
+    constraints: list[ConstraintRequest] = Field(default_factory=list)
     sizing: SizingRequest
     costs: CostRequest
     algorithm: Literal["grid", "tpe"] = "grid"
@@ -341,8 +365,12 @@ class GridRequest(BaseModel):
                 Range(r.name, r.enabled, r.minimum, r.maximum, r.step)
                 for r in self.ranges
             ),
-            metric=self.metric,
-            direction=self.direction,
+            objective=tuple(
+                TermInput(t.metric, t.direction, t.weight) for t in self.objective
+            ),
+            constraints=tuple(
+                ConstraintInput(c.metric, c.bound, c.limit) for c in self.constraints
+            ),
             sizing=self.sizing.to_input(),
             costs=self.costs.to_input(),
             algorithm=self.algorithm,
@@ -376,6 +404,30 @@ class CandidateResponse(BaseModel):
     values: dict[str, Any]
     metrics: dict[str, str | None]
     error: str | None
+    score: str
+    constraints: list[str]
+    valid: bool
+
+
+class TermResponse(BaseModel):
+    metric: str
+    direction: str
+    weight: str
+
+
+class ConstraintResponse(BaseModel):
+    metric: str
+    bound: str
+    limit: str
+
+
+class RecommendationResponse(BaseModel):
+    """``stability`` is the mean score of the candidate and its tested
+    neighbours on the grid."""
+
+    candidate: int
+    stability: str
+    neighbours: int
 
 
 class JobResponse(BaseModel):
@@ -387,17 +439,19 @@ class JobResponse(BaseModel):
     data_mode: str
     period_start: datetime
     period_end: datetime
-    metric: str
-    direction: str
+    objective: list[TermResponse]
+    constraints: list[ConstraintResponse]
     ranges: list[RangeResponse]
     status: str
     total: int
     done: int
     failed_candidates: int
+    valid_candidates: int
     error: str | None
     created_at: datetime
     finished_at: datetime | None
     top: list[CandidateResponse]
+    recommendation: RecommendationResponse | None
     algorithm: str
     requested_algorithm: str
     grid_size: int | None
@@ -430,8 +484,20 @@ def job_response(view: JobView) -> JobResponse:
         data_mode=job.data_mode,
         period_start=job.period_start,
         period_end=job.period_end,
-        metric=view.metric,
-        direction=view.direction,
+        objective=[
+            TermResponse(
+                metric=t.metric.value,
+                direction=t.direction.value,
+                weight=format(t.weight, "f"),
+            )
+            for t in view.objective.terms
+        ],
+        constraints=[
+            ConstraintResponse(
+                metric=c.metric.value, bound=c.bound.value, limit=format(c.limit, "f")
+            )
+            for c in view.constraints
+        ],
         ranges=[
             RangeResponse(
                 name=r.name,
@@ -446,6 +512,7 @@ def job_response(view: JobView) -> JobResponse:
         total=job.total,
         done=job.done,
         failed_candidates=view.failed_candidates,
+        valid_candidates=view.valid_candidates,
         error=job.error,
         created_at=job.created_at,
         finished_at=job.finished_at,
@@ -455,9 +522,19 @@ def job_response(view: JobView) -> JobResponse:
                 values=c.values,
                 metrics=c.metrics,
                 error=c.error,
+                score=_score_text(c.score),
+                constraints=[status.value for status in c.statuses],
+                valid=c.valid,
             )
             for c in view.top
         ],
+        recommendation=None
+        if view.recommendation is None
+        else RecommendationResponse(
+            candidate=view.recommendation.candidate,
+            stability=_score_text(view.recommendation.stability),
+            neighbours=view.recommendation.neighbours,
+        ),
         algorithm=view.algorithm,
         requested_algorithm=view.requested_algorithm,
         grid_size=view.grid_size,
@@ -904,6 +981,10 @@ def _decimal(value: Decimal | None) -> str | None:
 
 def _required_decimal(value: Decimal) -> str:
     return format(value, "f")
+
+
+def _score_text(value: Decimal) -> str:
+    return format(value.quantize(Decimal("0.0001")), "f")
 
 
 class RateRequest(BaseModel):

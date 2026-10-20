@@ -60,6 +60,10 @@ def _strategy(client: TestClient, parameters: list | None = None) -> str:
     return created.json()["strategy_id"]
 
 
+def _term(metric: str, direction: str = "maximize", weight: str = "1") -> dict:
+    return {"metric": metric, "direction": direction, "weight": weight}
+
+
 def _grid(strategy_id: str, **changes) -> dict:
     body = {
         "strategy_id": strategy_id,
@@ -67,8 +71,7 @@ def _grid(strategy_id: str, **changes) -> dict:
         "asset_id": "asset-sie",
         "data_mode": "train",
         "ranges": [],
-        "metric": "net_profit",
-        "direction": "maximize",
+        "objective": [_term("net_profit")],
         "sizing": {"method": "fixed_units", "units": "1"},
         "costs": {"preset": "zero"},
     }
@@ -134,7 +137,7 @@ def test_check_rejects_ranges_outside_the_version_and_the_limit(tmp_path) -> Non
         )
         too_many = client.post("/optimizations/check", json=_grid(wide_id))
         metric = client.post(
-            "/optimizations/check", json=_grid(strategy_id, metric="luck")
+            "/optimizations/check", json=_grid(strategy_id, objective=[_term("luck")])
         )
         version = client.post(
             "/optimizations/check", json=_grid(strategy_id, version=3)
@@ -190,7 +193,11 @@ def test_minimize_reverses_the_ranking(tmp_path) -> None:
         strategy_id = _strategy(client)
         started = client.post(
             "/optimizations",
-            json=_grid(strategy_id, data_mode="full", direction="minimize"),
+            json=_grid(
+                strategy_id,
+                data_mode="full",
+                objective=[_term("net_profit", "minimize")],
+            ),
         ).json()
         job = _finished(client, started["job_id"])
 
@@ -305,6 +312,88 @@ def test_tpe_does_not_depend_on_the_worker_count(tmp_path) -> None:
     assert results[0] == results[1]
 
 
+def test_objective_and_constraints_rank_and_recommend(tmp_path) -> None:
+    objective = [_term("net_profit", weight="2"), _term("max_drawdown", "minimize")]
+    constraints = [{"metric": "trade_count", "bound": ">=", "limit": "1"}]
+    with _client(tmp_path) as client:
+        strategy_id = _strategy(client)
+        started = client.post(
+            "/optimizations",
+            json=_grid(strategy_id, objective=objective, constraints=constraints),
+        )
+        assert started.status_code == 200, started.text
+        job = _finished(client, started.json()["job_id"])
+        stored = client.app.state.storage.optimizations.get(job["job_id"])
+
+    top = job["top"]
+    scores = [Decimal(item["score"]) for item in top]
+    valid = [item["valid"] for item in top]
+    assert job["objective"] == [
+        {"metric": "net_profit", "direction": "maximize", "weight": "2"},
+        {"metric": "max_drawdown", "direction": "minimize", "weight": "1"},
+    ]
+    assert job["constraints"] == [
+        {"metric": "trade_count", "bound": ">=", "limit": "1"}
+    ]
+    assert valid == sorted(valid, reverse=True)
+    for flag in (True, False):
+        part = [s for s, v in zip(scores, valid, strict=True) if v is flag]
+        assert part == sorted(part, reverse=True)
+    assert all(Decimal(0) <= s <= Decimal(1) for s in scores)
+    for item in top:
+        trades = Decimal(item["metrics"]["trade_count"])
+        assert item["constraints"] == ["satisfied" if trades >= 1 else "violated"]
+    assert job["valid_candidates"] >= 1
+    recommended = job["recommendation"]
+    assert recommended["candidate"] in [
+        item["candidate"] for item in top if item["valid"]
+    ]
+    assert 0 <= recommended["neighbours"] <= 2
+    assert json.loads(stored.config)["objective"][0]["weight"] == "2"
+
+
+def test_no_valid_candidate_gives_no_recommendation(tmp_path) -> None:
+    impossible = [{"metric": "trade_count", "bound": ">=", "limit": "1000"}]
+    with _client(tmp_path) as client:
+        strategy_id = _strategy(client)
+        started = client.post(
+            "/optimizations", json=_grid(strategy_id, constraints=impossible)
+        ).json()
+        job = _finished(client, started["job_id"])
+
+    assert len(job["top"]) == 5
+    assert not any(item["valid"] for item in job["top"])
+    assert job["valid_candidates"] == 0
+    assert job["recommendation"] is None
+
+
+def test_bad_objectives_and_constraints_are_rejected(tmp_path) -> None:
+    twice = [
+        {"metric": "trade_count", "bound": ">=", "limit": "1"},
+        {"metric": "trade_count", "bound": ">=", "limit": "2"},
+    ]
+    with _client(tmp_path) as client:
+        strategy_id = _strategy(client)
+        answers = [
+            client.post("/optimizations/check", json=_grid(strategy_id, **change))
+            for change in (
+                {"objective": []},
+                {"objective": [_term("sharpe", weight="0")]},
+                {"objective": [_term("sharpe", weight="viel")]},
+                {"objective": [_term("sharpe"), _term("sharpe", "minimize")]},
+                {"constraints": twice},
+                {"constraints": [{"metric": "luck", "bound": "<=", "limit": "1"}]},
+                {"constraints": [{"metric": "sharpe", "bound": "<=", "limit": "x"}]},
+            )
+        ]
+
+    assert [answer.status_code for answer in answers] == [422] * 7
+    assert "at least one term" in answers[0].text
+    assert "positive" in answers[1].text
+    assert "once" in answers[3].text
+    assert "at most one bound" in answers[4].text
+
+
 def test_unfinished_jobs_fail_after_a_restart(tmp_path) -> None:
     storage = open_storage(tmp_path)
     storage.assets.insert(_ASSET)
@@ -337,3 +426,7 @@ def test_unfinished_jobs_fail_after_a_restart(tmp_path) -> None:
     assert job["status"] == "failed"
     assert job["error"] == "interrupted by a restart"
     assert job["done"] == 3
+    assert job["objective"] == [
+        {"metric": "net_profit", "direction": "maximize", "weight": "1"}
+    ]
+    assert job["constraints"] == []

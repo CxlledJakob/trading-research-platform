@@ -1,22 +1,29 @@
 import type { SavedParameter, SavedVersion } from "../../services/library";
 import type {
   Algorithm,
+  Bound,
   Candidate,
+  ConstraintStatus,
   DataMode,
   Direction,
+  GridConstraint,
   GridJob,
   GridPreview,
   GridRange,
   GridRequest,
+  ObjectiveTerm,
 } from "../../services/optimizer";
 import type { TestRunForm } from "./builderModel";
 
 export type SeedMode = "fixed" | "random";
 
+/** A constraint as typed: fractions such as drawdown in percent. */
+export type ConstraintRow = { metric: string; bound: Bound; limit: string };
+
 export type OptimizerForm = TestRunForm & {
   dataMode: DataMode;
-  metric: string;
-  direction: Direction;
+  terms: ObjectiveTerm[];
+  constraints: ConstraintRow[];
   algorithm: Algorithm;
   budget: string;
   seedMode: SeedMode;
@@ -85,6 +92,73 @@ export const METRICS: Array<[string, string, Direction]> = [
 ];
 
 const FRACTIONS = new Set(["return", "cagr", "max_drawdown", "win_rate", "exposure"]);
+
+export const BOUNDS: Array<[Bound, string]> = [
+  [">=", "mindestens"],
+  ["<=", "höchstens"],
+];
+
+const CONSTRAINT_STATUS: Record<ConstraintStatus, string> = {
+  satisfied: "erfüllt",
+  violated: "verletzt",
+  undefined: "ohne Wert",
+};
+
+export function isPercent(metric: string): boolean {
+  return FRACTIONS.has(metric);
+}
+
+export function newTerm(used: readonly ObjectiveTerm[]): ObjectiveTerm | null {
+  const free = METRICS.find(([metric]) => !used.some((term) => term.metric === metric));
+  return free ? { metric: free[0], direction: free[2], weight: "1" } : null;
+}
+
+export function newConstraint(): ConstraintRow {
+  return { metric: "max_drawdown", bound: "<=", limit: "25" };
+}
+
+export function objectiveText(terms: readonly ObjectiveTerm[]): string {
+  return terms
+    .map(
+      (term) =>
+        `${term.weight} × ${metricLabel(term.metric)} ${term.direction === "maximize" ? "↑" : "↓"}`,
+    )
+    .join(" + ");
+}
+
+export function constraintText(constraint: GridConstraint): string {
+  const bound = BOUNDS.find(([value]) => value === constraint.bound)?.[1] ?? constraint.bound;
+  return `${metricLabel(constraint.metric)} ${bound} ${metricText(constraint.metric, constraint.limit)}`;
+}
+
+export function constraintStatusLabel(status: ConstraintStatus): string {
+  return CONSTRAINT_STATUS[status];
+}
+
+/** Columns of the result: objective and constraint metrics first. */
+export function resultMetrics(job: GridJob, shown: readonly string[]): string[] {
+  const first = [
+    ...job.objective.map((term) => term.metric),
+    ...job.constraints.map((constraint) => constraint.metric),
+  ];
+  return [...new Set([...first, ...shown])];
+}
+
+/** "12.5" percent becomes "0.125", exactly; other text is sent as typed. */
+export function percentToFraction(text: string): string {
+  const trimmed = text.trim().replace(",", ".");
+  const match = /^(-?)(\d+)(?:\.(\d+))?$/.exec(trimmed);
+  if (match === null) {
+    return trimmed;
+  }
+  const [, sign, whole, part = ""] = match;
+  const digits = (whole + part).replace(/^0+(?=\d)/, "");
+  const scale = part.length + 2;
+  const padded = digits.padStart(scale + 1, "0");
+  const integer = padded.slice(0, padded.length - scale);
+  const fraction = padded.slice(padded.length - scale).replace(/0+$/, "");
+  return `${sign}${integer}${fraction ? `.${fraction}` : ""}`;
+}
 
 const STATUS: Record<GridJob["status"], string> = {
   queued: "Wartet",
@@ -160,8 +234,14 @@ export function gridBody(
     start: form.start ? `${form.start}T00:00:00Z` : null,
     end: form.end ? `${form.end}T23:59:59Z` : null,
     ranges: rows.map(rangeBody),
-    metric: form.metric,
-    direction: form.direction,
+    objective: form.terms.map((term) => ({ ...term, weight: term.weight.trim() })),
+    constraints: form.constraints.map((constraint) => ({
+      metric: constraint.metric,
+      bound: constraint.bound,
+      limit: isPercent(constraint.metric)
+        ? percentToFraction(constraint.limit)
+        : constraint.limit.trim(),
+    })),
     sizing: {
       method: form.sizingMethod,
       compounding: form.compounding,

@@ -21,27 +21,37 @@ import {
 import type { Origin, TestRunForm } from "./builderModel";
 import {
   ALGORITHMS,
+  BOUNDS,
   DATA_MODES,
   DEFAULT_BUDGET,
   METRICS,
   SEED_MODES,
   algorithmText,
+  constraintStatusLabel,
+  constraintText,
   dataModeLabel,
   defaultDirection,
   errorLabel,
   gridBody,
   isActive,
+  isPercent,
   metricLabel,
   metricText,
+  newConstraint,
+  newTerm,
+  objectiveText,
   previewText,
   progress,
   progressText,
   rangeRows,
+  resultMetrics,
   statusLabel,
   valuesText,
+  type ConstraintRow,
   type OptimizerForm,
   type RangeRow,
 } from "./optimizerModel";
+import type { Bound, ObjectiveTerm } from "../../services/optimizer";
 
 const SIZING: Array<[TestRunForm["sizingMethod"], string]> = [
   ["fixed_units", "Stückzahl"],
@@ -75,8 +85,8 @@ export function OptimizerPanel({
     start: "",
     end: "",
     dataMode: "train",
-    metric: "net_profit",
-    direction: "maximize",
+    terms: [{ metric: "net_profit", direction: "maximize", weight: "1" }],
+    constraints: [],
     algorithm: "grid",
     budget: DEFAULT_BUDGET,
     seedMode: "fixed",
@@ -202,6 +212,20 @@ export function OptimizerPanel({
   function changeForm(patch: Partial<OptimizerForm>) {
     setForm({ ...form, ...patch });
     setPreview(null);
+  }
+
+  function changeTerm(index: number, patch: Partial<ObjectiveTerm>) {
+    changeForm({
+      terms: form.terms.map((term, at) => (at === index ? { ...term, ...patch } : term)),
+    });
+  }
+
+  function changeConstraint(index: number, patch: Partial<ConstraintRow>) {
+    changeForm({
+      constraints: form.constraints.map((item, at) =>
+        at === index ? { ...item, ...patch } : item,
+      ),
+    });
   }
 
   function changeRow(index: number, patch: Partial<RangeRow>) {
@@ -370,7 +394,7 @@ export function OptimizerPanel({
         </fieldset>
 
         <fieldset>
-          <legend>Größe, Kosten und Ziel</legend>
+          <legend>Größe und Kosten</legend>
           <label>
             Größe
             <select
@@ -418,36 +442,168 @@ export function OptimizerPanel({
               <option value="ing">ING</option>
             </select>
           </label>
-          <label>
-            Sortieren nach
-            <select
-              value={form.metric}
-              onChange={(event) =>
-                changeForm({
-                  metric: event.target.value,
-                  direction: defaultDirection(event.target.value),
-                })
-              }
-            >
-              {METRICS.map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
+        </fieldset>
+
+        <fieldset className="optimizer-goal">
+          <legend>Ziel und Bedingungen</legend>
+          <table>
+            <thead>
+              <tr>
+                <th>Kennzahl im Ziel</th>
+                <th>Richtung</th>
+                <th>Gewicht</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {form.terms.map((term, index) => (
+                <tr key={index}>
+                  <td>
+                    <select
+                      value={term.metric}
+                      onChange={(event) =>
+                        changeTerm(index, {
+                          metric: event.target.value,
+                          direction: defaultDirection(event.target.value),
+                        })
+                      }
+                    >
+                      {METRICS.map(([value, label]) => (
+                        <option
+                          key={value}
+                          value={value}
+                          disabled={form.terms.some(
+                            (other, at) => at !== index && other.metric === value,
+                          )}
+                        >
+                          {label}
+                        </option>
+                      ))}
+                    </select>
+                  </td>
+                  <td>
+                    <select
+                      value={term.direction}
+                      onChange={(event) =>
+                        changeTerm(index, {
+                          direction: event.target.value === "minimize" ? "minimize" : "maximize",
+                        })
+                      }
+                    >
+                      <option value="maximize">Hoch ist besser</option>
+                      <option value="minimize">Niedrig ist besser</option>
+                    </select>
+                  </td>
+                  <td>
+                    <input
+                      value={term.weight}
+                      onChange={(event) => changeTerm(index, { weight: event.target.value })}
+                    />
+                  </td>
+                  <td>
+                    <button
+                      type="button"
+                      disabled={form.terms.length === 1}
+                      onClick={() => changeForm({ terms: form.terms.filter((_, at) => at !== index) })}
+                    >
+                      Entfernen
+                    </button>
+                  </td>
+                </tr>
               ))}
-            </select>
-          </label>
-          <label>
-            Richtung
-            <select
-              value={form.direction}
-              onChange={(event) =>
-                changeForm({ direction: event.target.value === "minimize" ? "minimize" : "maximize" })
+            </tbody>
+          </table>
+          <button
+            type="button"
+            disabled={newTerm(form.terms) === null}
+            onClick={() => {
+              const added = newTerm(form.terms);
+              if (added) {
+                changeForm({ terms: [...form.terms, added] });
               }
-            >
-              <option value="maximize">Höchster Wert zuerst</option>
-              <option value="minimize">Niedrigster Wert zuerst</option>
-            </select>
-          </label>
+            }}
+          >
+            Kennzahl hinzufügen
+          </button>
+          <p className="builder-note">
+            Score: Je Kennzahl bekommt jeder Kandidat seinen Rang im Lauf, 0 für den schlechtesten
+            und 1 für den besten; ohne Wert zählt er als schlechtester. Der Score ist der gewichtete
+            Mittelwert dieser Ränge.
+          </p>
+
+          <table>
+            <thead>
+              <tr>
+                <th>Harte Bedingung</th>
+                <th>Grenze</th>
+                <th>Wert</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {form.constraints.map((constraint, index) => (
+                <tr key={index}>
+                  <td>
+                    <select
+                      value={constraint.metric}
+                      onChange={(event) => changeConstraint(index, { metric: event.target.value })}
+                    >
+                      {METRICS.map(([value, label]) => (
+                        <option key={value} value={value}>
+                          {label}
+                        </option>
+                      ))}
+                    </select>
+                  </td>
+                  <td>
+                    <select
+                      value={constraint.bound}
+                      onChange={(event) =>
+                        changeConstraint(index, { bound: event.target.value as Bound })
+                      }
+                    >
+                      {BOUNDS.map(([value, label]) => (
+                        <option key={value} value={value}>
+                          {label}
+                        </option>
+                      ))}
+                    </select>
+                  </td>
+                  <td>
+                    <input
+                      value={constraint.limit}
+                      onChange={(event) => changeConstraint(index, { limit: event.target.value })}
+                    />
+                    {isPercent(constraint.metric) ? " %" : ""}
+                  </td>
+                  <td>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        changeForm({
+                          constraints: form.constraints.filter((_, at) => at !== index),
+                        })
+                      }
+                    >
+                      Entfernen
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <button
+            type="button"
+            onClick={() => changeForm({ constraints: [...form.constraints, newConstraint()] })}
+          >
+            Bedingung hinzufügen
+          </button>
+          <p className="builder-note">
+            Ein Kandidat ist gültig, wenn er alle Bedingungen erfüllt; fehlt der Wert einer Kennzahl,
+            gilt die Bedingung als nicht erfüllt. Gültige Kandidaten stehen vorn. Empfohlen wird unter
+            den gültigen Top 5 der Kandidat, dessen getestete Nachbarn im Raster (ein Schritt in einem
+            Parameter) zusammen mit ihm den besten Durchschnitts-Score haben.
+          </p>
         </fieldset>
 
         <fieldset>
@@ -601,7 +757,9 @@ function JobDetail({
   busy: boolean;
   onOpenCandidate: (candidate: number) => void;
 }) {
-  const metrics = [job.metric, ...SHOWN_METRICS.filter((metric) => metric !== job.metric)];
+  const metrics = resultMetrics(job, SHOWN_METRICS);
+  const recommended = job.recommendation;
+  const recommendedRank = job.top.findIndex((item) => item.candidate === recommended?.candidate);
   return (
     <section className="optimizer-job">
       <h2>
@@ -616,16 +774,36 @@ function JobDetail({
       {job.error ? <p className="builder-message">{errorLabel(job.error)}</p> : null}
       <p className="builder-note">{algorithmText(job)}.</p>
       <p className="builder-note">
-        Sortiert nach {metricLabel(job.metric)},{" "}
-        {job.direction === "maximize" ? "höchster Wert zuerst" : "niedrigster Wert zuerst"}. Zeitraum{" "}
-        {day(job.period_start)} bis {day(job.period_end)}.
+        Ziel: {objectiveText(job.objective)}.{" "}
+        {job.constraints.length > 0
+          ? `Bedingungen: ${job.constraints.map(constraintText).join("; ")}. `
+          : "Keine harten Bedingungen. "}
+        Zeitraum {day(job.period_start)} bis {day(job.period_end)}.
       </p>
+      {job.done > 0 ? (
+        <p className="builder-note">
+          {job.valid_candidates} von {job.done} Kandidaten erfüllen alle Bedingungen.
+        </p>
+      ) : null}
+      {recommended && recommendedRank >= 0 ? (
+        <p className="builder-ok">
+          Empfohlen: Rang {recommendedRank + 1} ({valuesText(job.top[recommendedRank])}).
+          Stabilität {recommended.stability} aus dem Kandidaten und{" "}
+          {recommended.neighbours === 1 ? "1 getestetem Nachbarn" : `${recommended.neighbours} getesteten Nachbarn`}.
+        </p>
+      ) : job.top.length > 0 ? (
+        <p className="builder-message">
+          Keine Empfehlung: Unter den Top 5 erfüllt kein Kandidat alle Bedingungen.
+        </p>
+      ) : null}
       {job.top.length > 0 ? (
         <table className="optimizer-top">
           <thead>
             <tr>
               <th>Rang</th>
               <th>Parameter</th>
+              <th title="Gewichteter Mittelwert der Ränge, 0 bis 1">Score</th>
+              {job.constraints.length > 0 ? <th>Bedingungen</th> : null}
               {metrics.map((metric) => (
                 <th key={metric}>{metricLabel(metric)}</th>
               ))}
@@ -634,9 +812,34 @@ function JobDetail({
           </thead>
           <tbody>
             {job.top.map((candidate, index) => (
-              <tr key={candidate.candidate}>
-                <td>{index + 1}</td>
+              <tr
+                key={candidate.candidate}
+                className={
+                  candidate.candidate === recommended?.candidate
+                    ? "optimizer-recommended"
+                    : candidate.valid
+                      ? undefined
+                      : "optimizer-invalid"
+                }
+              >
+                <td>
+                  {index + 1}
+                  {candidate.candidate === recommended?.candidate ? " · Empfohlen" : ""}
+                </td>
                 <td>{valuesText(candidate)}</td>
+                <td>{candidate.score}</td>
+                {job.constraints.length > 0 ? (
+                  <td>
+                    {candidate.constraints
+                      .map((status, at) =>
+                        status === "satisfied"
+                          ? null
+                          : `${metricLabel(job.constraints[at].metric)} ${constraintStatusLabel(status)}`,
+                      )
+                      .filter((text) => text !== null)
+                      .join(", ") || "alle erfüllt"}
+                  </td>
+                ) : null}
                 {candidate.error ? (
                   <td colSpan={metrics.length} className="builder-message">
                     {candidate.error}
@@ -704,7 +907,10 @@ function JobList({
               <td>{assetLabel(item.asset_id)}</td>
               <td>{item.data_mode === "train" ? "Nur Train" : "Gesamt"}</td>
               <td>{item.algorithm === "tpe" ? `TPE · Seed ${item.seed}` : "Raster"}</td>
-              <td>{metricLabel(item.metric)}</td>
+              <td>
+                {objectiveText(item.objective)}
+                {item.constraints.length > 0 ? ` · ${item.constraints.length} Bedingungen` : ""}
+              </td>
               <td>
                 {statusLabel(item)} · {item.done}/{item.total}
               </td>

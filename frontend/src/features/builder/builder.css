@@ -553,12 +553,28 @@ tr.has-problem input,
 }
 
 .optimizer-ranges,
+.optimizer-goal,
 .optimizer-actions {
   grid-column: 1 / -1;
 }
 
-.optimizer-ranges {
+.optimizer-ranges,
+.optimizer-goal {
   flex-direction: column;
+  align-items: flex-start;
+}
+
+.optimizer-goal td input {
+  width: 5rem;
+}
+
+.optimizer-recommended td {
+  background: color-mix(in srgb, var(--accent, #3b82f6) 14%, transparent);
+  font-weight: 500;
+}
+
+.optimizer-invalid td {
+  color: var(--muted);
 }
 
 .optimizer-actions {
