@@ -281,6 +281,13 @@ def test_an_experiment_pins_policies_and_one_daily_series() -> None:
         _data(end=datetime(2016, 1, 1, tzinfo=timezone.utc))
 
 
+def test_an_experiment_keeps_a_risk_free_rate_below_one() -> None:
+    assert _experiment().risk_free_rate == 0
+    assert _experiment(risk_free_rate="0.03").risk_free_rate == Decimal("0.03")
+    with pytest.raises(ValueError, match="risk-free"):
+        _experiment(risk_free_rate=Decimal("-0.01"))
+
+
 def test_an_experiment_rejects_mixed_currencies() -> None:
     with pytest.raises(ValueError, match="cost currency"):
         _experiment(costs=zero_costs("USD"))

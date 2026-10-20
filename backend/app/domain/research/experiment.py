@@ -16,6 +16,7 @@ from datetime import datetime
 from decimal import Decimal
 
 from app.domain.backtesting.engine import EXECUTION_POLICY
+from app.domain.decimals import to_decimal
 from app.domain.execution.costs import CostProfile
 from app.domain.ids import AssetId, ExperimentId
 from app.domain.market_data.bar import Adjustment, Timeframe
@@ -119,6 +120,7 @@ class Experiment:
     split_policy: str = SPLIT_POLICY
     notes: str = ""
     tags: tuple[str, ...] = ()
+    risk_free_rate: Decimal = Decimal(0)
 
     def __post_init__(self) -> None:
         if not isinstance(self.experiment_id, ExperimentId):
@@ -152,6 +154,10 @@ class Experiment:
             raise ValueError("V2 uses the fixed 60/20/20 split")
         if not isinstance(self.notes, str):
             raise TypeError("notes must be text")
+        rate = to_decimal(self.risk_free_rate)
+        if rate < 0 or rate >= 1:
+            raise ValueError("risk-free rate must be at least 0 and below 1")
+        object.__setattr__(self, "risk_free_rate", rate)
         object.__setattr__(self, "name", self.name.strip())
         object.__setattr__(self, "created_at", to_utc(self.created_at))
         object.__setattr__(self, "tags", _tags(self.tags))
