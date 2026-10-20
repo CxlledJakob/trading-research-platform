@@ -53,9 +53,18 @@ def execute(
     if reference.currency != profile.fixed.currency:
         raise ValueError("price currency differs from the cost profile")
     price = _adverse_price(intent.side, reference, profile)
-    notional = price.multiply(intent.quantity.amount)
+    quantity = intent.quantity.amount
+    notional = price.multiply(quantity)
     order = Order(intent, reference, to_utc(timestamp), order_id)
-    return Fill(order, price, notional, commission(profile, notional), fill_id)
+    return Fill(
+        order,
+        price,
+        notional,
+        commission(profile, notional),
+        fill_id,
+        reference.multiply(profile.spread * quantity),
+        reference.multiply(profile.slippage * quantity),
+    )
 
 
 def _adverse_price(side: Side, reference: Money, profile: CostProfile) -> Money:

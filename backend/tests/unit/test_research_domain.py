@@ -10,7 +10,8 @@ from app.domain.execution.costs import zero_costs
 from app.domain.ids import AssetId, ExperimentId, StrategyId
 from app.domain.market_data.bar import Adjustment, Timeframe
 from app.domain.money import Currency, Money
-from app.domain.portfolio.sizing import Sizing, SizingMethod
+from app.domain.portfolio.sizer import Sizer
+from app.domain.portfolio.sizing import SizingMethod
 from app.domain.quantity import Quantity
 from app.domain.research import (
     Algorithm,
@@ -72,7 +73,7 @@ def _experiment(**overrides) -> Experiment:
         "space": _space(),
         "data": _data(),
         "costs": zero_costs("EUR"),
-        "sizing": Sizing(SizingMethod.FIXED_UNITS, units=Quantity(1)),
+        "sizing": Sizer(SizingMethod.FIXED_UNITS, units=Quantity(1)),
         "created_at": _NOW,
     }
     values.update(overrides)
@@ -285,7 +286,7 @@ def test_an_experiment_rejects_mixed_currencies() -> None:
         _experiment(costs=zero_costs("USD"))
     with pytest.raises(ValueError, match="sizing currency"):
         _experiment(
-            sizing=Sizing(SizingMethod.FIXED_AMOUNT, amount=Money.of("500", "USD"))
+            sizing=Sizer(SizingMethod.FIXED_AMOUNT, amount=Money.of("500", "USD"))
         )
 
 

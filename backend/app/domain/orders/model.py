@@ -103,13 +103,20 @@ class Order:
 
 @dataclass(frozen=True, slots=True)
 class Fill:
-    """Executed order. The fill price already includes spread and slippage."""
+    """Executed order. The fill price already includes spread and slippage.
+
+    ``fee`` is the commission. ``spread`` and ``slippage`` are the parts of
+    the price difference to the reference price, times the quantity. They
+    are already inside the notional and change no cash.
+    """
 
     order: Order
     price: Money
     notional: Money
     fee: Money
     fill_id: str = ""
+    spread: Money | None = None
+    slippage: Money | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.order, Order):
@@ -128,6 +135,15 @@ class Fill:
         currency = self.price.currency
         if self.notional.currency != currency or self.fee.currency != currency:
             raise ValueError("fill amounts must share one currency")
+        for label, part in (("spread", self.spread), ("slippage", self.slippage)):
+            if part is None:
+                continue
+            if not isinstance(part, Money):
+                raise TypeError(f"{label} must be Money")
+            if part.amount < 0:
+                raise ValueError("fill amounts must be consistent")
+            if part.currency != currency:
+                raise ValueError("fill amounts must share one currency")
         if currency != self.order.reference_price.currency:
             raise ValueError("fill currency differs from the order")
 

@@ -72,6 +72,19 @@ class TradeMetrics:
 
 
 @dataclass(frozen=True, slots=True)
+class CostSummary:
+    """Costs of all fills. Commission is cash; spread and slippage are in the prices."""
+
+    commission: Money
+    spread: Money
+    slippage: Money
+
+    @property
+    def total(self) -> Money:
+        return self.commission.add(self.spread).add(self.slippage)
+
+
+@dataclass(frozen=True, slots=True)
 class PerformanceReport:
     """Metrics, the daily equity curve, the lot journal, and the trades.
 
@@ -82,6 +95,7 @@ class PerformanceReport:
     equity: tuple[EquityPoint, ...]
     journal: tuple[JournalEntry, ...]
     trades: tuple[Trade, ...] = ()
+    costs: CostSummary | None = None
 
 
 @dataclass
@@ -144,6 +158,23 @@ def build_report(result: BacktestResult, daily: Sequence[Bar]) -> PerformanceRep
         tuple(points),
         tuple(journal),
         build_trades(result.fills, bars),
+        cost_summary(result.fills, result.account.currency),
+    )
+
+
+def cost_summary(fills: Sequence[Fill], currency: Currency) -> CostSummary:
+    """Sum commission, spread, and slippage. A fill without a split counts zero."""
+    commission = spread = slippage = Decimal(0)
+    for fill in fills:
+        if fill.fee.currency != currency:
+            raise ValueError("fill currency differs from the account")
+        commission += fill.fee.amount
+        if fill.spread is not None:
+            spread += fill.spread.amount
+        if fill.slippage is not None:
+            slippage += fill.slippage.amount
+    return CostSummary(
+        Money(commission, currency), Money(spread, currency), Money(slippage, currency)
     )
 
 

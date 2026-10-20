@@ -55,9 +55,13 @@ class Sizing:
             if not isinstance(self.amount, Money) or self.amount.amount <= 0:
                 raise ValueError("fixed amount must be positive")
         elif self.method is SizingMethod.ACCOUNT_PERCENT:
-            object.__setattr__(self, "percent", _percent(self.percent, capped=True))
+            object.__setattr__(
+                self, "percent", percent_value(self.percent, capped=True)
+            )
         elif self.method is SizingMethod.RISK_PERCENT:
-            object.__setattr__(self, "percent", _percent(self.percent, capped=False))
+            object.__setattr__(
+                self, "percent", percent_value(self.percent, capped=False)
+            )
             if self.stop is None:
                 raise ValueError("risk sizing requires a stop")
             if not isinstance(self.stop, Money) or self.stop.amount <= 0:
@@ -156,7 +160,8 @@ def _entry_cost(quantity: Decimal, price: Money, profile: CostProfile) -> Decima
     return notional + fee
 
 
-def _percent(value: Decimal | None, *, capped: bool) -> Decimal:
+def percent_value(value: Decimal | None, *, capped: bool) -> Decimal:
+    """A positive fraction; account percent stays at or below one."""
     parsed = to_decimal(value)
     if parsed <= 0:
         raise ValueError("percent must be positive")

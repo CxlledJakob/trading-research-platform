@@ -44,16 +44,23 @@ class Protection:
 
 @dataclass(frozen=True, slots=True)
 class Decision:
-    """Orders and protection to apply on the next daily open."""
+    """Orders and protection to apply on the next daily open.
+
+    ``buy`` asks for an entry sized by the run's sizer. An ``enter`` sizing
+    takes precedence over it.
+    """
 
     enter: Sizing | None = None
     exit_all: bool = False
     exit_quantity: Quantity | None = None
     protection: Protection | None = None
+    buy: bool = False
 
     def __post_init__(self) -> None:
         if not isinstance(self.exit_all, bool):
             raise TypeError("exit_all must be a bool")
+        if not isinstance(self.buy, bool):
+            raise TypeError("buy must be a bool")
         if self.exit_all and self.exit_quantity is not None:
             raise ValueError("exit is either all or a quantity")
         if self.exit_quantity is not None and self.exit_quantity.amount <= 0:

@@ -42,6 +42,7 @@ from app.domain.portfolio.account import (
     open_account,
     position_quantity,
 )
+from app.domain.portfolio.sizer import Sizer
 from app.domain.portfolio.sizing import Sizing, order_quantity
 from app.domain.quantity import Quantity
 from app.domain.strategy.api import Decision, Protection
@@ -63,9 +64,11 @@ class ExecutionCore:
         *,
         opened_at: datetime,
         intraday: Sequence[Bar] = (),
+        sizer: Sizer | None = None,
     ) -> None:
         self.asset = asset
         self.costs = costs
+        self.sizer = sizer
         self.account: Account = open_account(asset.currency, timestamp=opened_at)
         self.protection = Protection()
         self.fills: list[Fill] = []
@@ -115,6 +118,8 @@ class ExecutionCore:
         """Queue a decision taken at a close for the next open."""
         if decision.enter is not None:
             self.methods.append(decision.enter.method.value)
+        elif decision.buy and self.sizer is not None:
+            self.methods.append(self.sizer.method.value)
         self._pending = decision
         self._pending_exit = None
         self._pending_entry = None
@@ -126,15 +131,18 @@ class ExecutionCore:
             self._pending_exit = self._open(
                 Side.SELL, role, at, reserved, quantity=decision.exit_quantity
             )
-        if decision.enter is not None:
+        if _enters(decision):
             if self._group is not None and not decision.exit_all:
                 group = self._group
             elif reserved is not None and reserved != self._group:
                 group = reserved
             else:
                 group = self._next("g")
+            units = decision.enter.units if decision.enter is not None else None
+            if decision.enter is None and self.sizer is not None:
+                units = self.sizer.units
             self._pending_entry = self._open(
-                Side.BUY, OrderRole.ENTRY, at, group, quantity=decision.enter.units
+                Side.BUY, OrderRole.ENTRY, at, group, quantity=units
             )
 
     def close_at_end(self, bar: Bar) -> bool:
@@ -182,7 +190,7 @@ class ExecutionCore:
                 self._finish(
                     order_id, OrderStatus.CANCELLED, bar.timestamp, NO_POSITION
                 )
-        if decision.enter is not None:
+        if _enters(decision):
             order_id = self._pending_entry
             if order_id is None:
                 raise ValueError("entry order is missing")
@@ -200,16 +208,27 @@ class ExecutionCore:
     def _enter(
         self, bar: Bar, decision: Decision, order_id: str
     ) -> tuple[Fill, Protection]:
-        sizing = decision.enter
-        if sizing is None:
-            raise ValueError("entry is missing")
         flat = self.held().amount == 0
         marks = {} if flat else {self.asset.asset_id: bar.open}
-        quantity = order_quantity(
-            self.account, sizing, price=bar.open, profile=self.costs, marks=marks
-        )
-        chosen = _chosen_protection(decision, sizing, self.protection)
-        armed = _arm(chosen, bar.open) if flat else chosen
+        sizing = decision.enter
+        if sizing is not None:
+            quantity = order_quantity(
+                self.account, sizing, price=bar.open, profile=self.costs, marks=marks
+            )
+            chosen = _chosen_protection(decision, sizing, self.protection)
+            armed = _arm(chosen, bar.open) if flat else chosen
+        else:
+            if self.sizer is None:
+                raise ValueError("buy without a size needs a run sizer")
+            chosen = decision.protection or self.protection
+            armed = _arm(chosen, bar.open) if flat else chosen
+            quantity = order_quantity(
+                self.account,
+                self.sizer.instruction(armed.stop),
+                price=bar.open,
+                profile=self.costs,
+                marks=marks,
+            )
         intent = OrderIntent(self.asset.asset_id, Side.BUY, OrderRole.ENTRY, quantity)
         fill = execute(
             intent,
@@ -395,6 +414,10 @@ class ExecutionCore:
     def _next(self, prefix: str) -> str:
         self._counters[prefix] += 1
         return f"{prefix}-{self._counters[prefix]}"
+
+
+def _enters(decision: Decision) -> bool:
+    return decision.enter is not None or decision.buy
 
 
 def _chosen_protection(

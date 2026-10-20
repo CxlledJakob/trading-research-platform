@@ -27,6 +27,7 @@ from app.domain.ids import AssetId
 from app.domain.market_data.bar import Adjustment, Bar, Timeframe, series_adjustment
 from app.domain.orders.model import Fill, OrderTicket
 from app.domain.portfolio.account import Account
+from app.domain.portfolio.sizer import Sizer
 
 EXECUTION_POLICY = "next_open_stop_price_v1"
 _RESOLUTIONS = frozenset({"4h", "daily", "mixed", "none"})
@@ -74,8 +75,12 @@ def run_backtest(
     intraday: Sequence[Bar] = (),
     strategy_version: str,
     run_id: str | None = None,
+    sizer: Sizer | None = None,
 ) -> BacktestResult:
-    """Run one asset from the first daily close to the last daily close."""
+    """Run one asset from the first daily close to the last daily close.
+
+    ``sizer`` sizes buy decisions that carry no size of their own.
+    """
     if not strategy_version.strip():
         raise ValueError("strategy version must not be blank")
     if costs.fixed.currency != asset.currency:
@@ -87,7 +92,12 @@ def run_backtest(
         or subbars[0].adjustment != bars[0].adjustment
     ):
         raise ValueError("bars must belong to one series")
-    core = ExecutionCore(asset, costs, opened_at=bars[0].timestamp, intraday=subbars)
+    if sizer is not None and sizer.amount is not None:
+        if sizer.amount.currency != asset.currency:
+            raise ValueError("sizing currency differs from the asset")
+    core = ExecutionCore(
+        asset, costs, opened_at=bars[0].timestamp, intraday=subbars, sizer=sizer
+    )
     closed_at_end = False
 
     for index, bar in enumerate(bars):

@@ -21,7 +21,7 @@ from app.domain.ids import AssetId, ExperimentId
 from app.domain.market_data.bar import Adjustment, Timeframe
 from app.domain.market_data.time import to_utc
 from app.domain.money import Currency
-from app.domain.portfolio.sizing import Sizing
+from app.domain.portfolio.sizer import Sizer
 from app.domain.research.benchmark import Benchmark, BenchmarkKind
 from app.domain.research.objective import Constraint, Objective, unique_constraints
 from app.domain.research.parameters import ParameterSpace
@@ -109,7 +109,7 @@ class Experiment:
     space: ParameterSpace
     data: DataContext
     costs: CostProfile
-    sizing: Sizing
+    sizing: Sizer
     created_at: datetime
     benchmark: Benchmark = Benchmark()
     optimizer: OptimizerConfig | None = None
@@ -130,16 +130,16 @@ class Experiment:
             ("space", self.space, ParameterSpace),
             ("data", self.data, DataContext),
             ("costs", self.costs, CostProfile),
-            ("sizing", self.sizing, Sizing),
+            ("sizing", self.sizing, Sizer),
             ("benchmark", self.benchmark, Benchmark),
         ):
             if not isinstance(value, kind):
                 raise TypeError(f"{label} must be a {kind.__name__}")
         if self.costs.fixed.currency != self.data.currency:
             raise ValueError("cost currency differs from the asset")
-        for price in (self.sizing.amount, self.sizing.stop):
-            if price is not None and price.currency != self.data.currency:
-                raise ValueError("sizing currency differs from the asset")
+        amount = self.sizing.amount
+        if amount is not None and amount.currency != self.data.currency:
+            raise ValueError("sizing currency differs from the asset")
         if (
             self.benchmark.kind is BenchmarkKind.ASSET
             and self.benchmark.asset_id == self.data.asset_id
