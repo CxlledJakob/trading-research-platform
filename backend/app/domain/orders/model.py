@@ -1,8 +1,13 @@
-"""Order intent, the priced order, and the fill.
+"""Order intent, the priced order, the fill, and the order lifecycle.
 
 A strategy emits an intent. Execution prices it and returns a fill. The
 signal, the order, and the fill stay separate. V1 has no short sales and no
 limit or stop entries.
+
+An ``OrderTicket`` records one order from creation to its end: filled,
+rejected, or cancelled. All orders of one position cycle share a group; its
+stop and target cancel each other. Identifiers are numbered per run, so the
+same run always yields the same identifiers.
 """
 
 from __future__ import annotations
@@ -76,8 +81,11 @@ class Order:
     intent: OrderIntent
     reference_price: Money
     timestamp: datetime
+    order_id: str = ""
 
     def __post_init__(self) -> None:
+        if not isinstance(self.order_id, str):
+            raise TypeError("order_id must be text")
         if not isinstance(self.intent, OrderIntent):
             raise TypeError("intent must be an OrderIntent")
         if (
@@ -101,10 +109,13 @@ class Fill:
     price: Money
     notional: Money
     fee: Money
+    fill_id: str = ""
 
     def __post_init__(self) -> None:
         if not isinstance(self.order, Order):
             raise TypeError("order must be an Order")
+        if not isinstance(self.fill_id, str):
+            raise TypeError("fill_id must be text")
         for label, amount in (
             ("fill price", self.price),
             ("notional", self.notional),
@@ -126,3 +137,70 @@ class Fill:
         if self.order.intent.side is Side.BUY:
             return Money(-spent, self.notional.currency)
         return Money(self.notional.amount - self.fee.amount, self.notional.currency)
+
+
+class OrderStatus(enum.StrEnum):
+    """Working orders wait for a bar. The other states are final."""
+
+    WORKING = "working"
+    FILLED = "filled"
+    REJECTED = "rejected"
+    CANCELLED = "cancelled"
+
+
+@dataclass(frozen=True, slots=True)
+class OrderTicket:
+    """One order across its life.
+
+    ``price`` is the current stop or target price; a trail or a new
+    protection amends it and counts ``amendments``. ``quantity`` is the
+    requested quantity when known in advance, otherwise the filled one. An
+    entry's size is only known at the open that fills it.
+    """
+
+    order_id: str
+    group_id: str
+    asset_id: AssetId
+    side: Side
+    role: OrderRole
+    created_at: datetime
+    status: OrderStatus = OrderStatus.WORKING
+    price: Money | None = None
+    quantity: Quantity | None = None
+    closed_at: datetime | None = None
+    fill_ids: tuple[str, ...] = ()
+    reason: str | None = None
+    amendments: int = 0
+
+    def __post_init__(self) -> None:
+        for label, value in (("order_id", self.order_id), ("group_id", self.group_id)):
+            if not isinstance(value, str) or not value.strip():
+                raise ValueError(f"{label} must not be blank")
+        if not isinstance(self.asset_id, AssetId):
+            raise TypeError("asset_id must be an AssetId")
+        if not isinstance(self.side, Side) or not isinstance(self.role, OrderRole):
+            raise TypeError("side and role must be enum values")
+        if not isinstance(self.status, OrderStatus):
+            raise TypeError("status must be an OrderStatus")
+        object.__setattr__(self, "created_at", to_utc(self.created_at))
+        if self.status is OrderStatus.WORKING:
+            if self.closed_at is not None or self.reason is not None:
+                raise ValueError("a working order is not closed")
+        else:
+            if self.closed_at is None:
+                raise ValueError("a final order has a close time")
+            object.__setattr__(self, "closed_at", to_utc(self.closed_at))
+            if self.closed_at < self.created_at:
+                raise ValueError("an order cannot close before it exists")
+        if self.status is OrderStatus.FILLED and not self.fill_ids:
+            raise ValueError("a filled order names its fills")
+        if self.status in (OrderStatus.REJECTED, OrderStatus.CANCELLED) and (
+            not self.reason
+        ):
+            raise ValueError("a rejected or cancelled order states a reason")
+        if self.amendments < 0:
+            raise ValueError("amendments cannot be negative")
+
+    @property
+    def is_working(self) -> bool:
+        return self.status is OrderStatus.WORKING

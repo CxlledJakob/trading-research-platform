@@ -21,6 +21,7 @@ from app.domain.market_data.bar import Bar
 from app.domain.money import Currency, Money
 from app.domain.orders.model import Fill, OrderRole, Side
 from app.domain.portfolio.account import apply_fill, open_account
+from app.domain.portfolio.trades import Trade, build_trades
 from app.domain.quantity import Quantity
 
 
@@ -72,11 +73,15 @@ class TradeMetrics:
 
 @dataclass(frozen=True, slots=True)
 class PerformanceReport:
-    """Metrics, the daily equity curve, and the closed trades."""
+    """Metrics, the daily equity curve, the lot journal, and the trades.
+
+    The metrics count journal entries, as in V1. Trades are position cycles.
+    """
 
     metrics: TradeMetrics
     equity: tuple[EquityPoint, ...]
     journal: tuple[JournalEntry, ...]
+    trades: tuple[Trade, ...] = ()
 
 
 @dataclass
@@ -138,6 +143,7 @@ def build_report(result: BacktestResult, daily: Sequence[Bar]) -> PerformanceRep
         _metrics(result, points, journal, max_drawdown, max_fraction),
         tuple(points),
         tuple(journal),
+        build_trades(result.fills, bars),
     )
 
 

@@ -45,6 +45,8 @@ def execute(
     open: Money | None = None,
     close: Money | None = None,
     timestamp: datetime,
+    order_id: str = "",
+    fill_id: str = "",
 ) -> Fill:
     """Fill the whole requested quantity at the worsened price."""
     reference = reference_price(intent, open=open, close=close)
@@ -52,8 +54,8 @@ def execute(
         raise ValueError("price currency differs from the cost profile")
     price = _adverse_price(intent.side, reference, profile)
     notional = price.multiply(intent.quantity.amount)
-    order = Order(intent, reference, to_utc(timestamp))
-    return Fill(order, price, notional, commission(profile, notional))
+    order = Order(intent, reference, to_utc(timestamp), order_id)
+    return Fill(order, price, notional, commission(profile, notional), fill_id)
 
 
 def _adverse_price(side: Side, reference: Money, profile: CostProfile) -> Money:
