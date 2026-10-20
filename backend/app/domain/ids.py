@@ -1,7 +1,7 @@
 """Stable domain identifiers.
 
 Further identifiers arrive with the aggregates that own them. WP2 defines
-the asset identity.
+the asset identity. V2 WP02 adds the strategy and experiment identities.
 """
 
 from __future__ import annotations
@@ -35,4 +35,42 @@ class AssetId:
     @classmethod
     def parse(cls, value: str) -> AssetId:
         """Read an identity that was assigned earlier."""
+        return cls(value.strip())
+
+
+@dataclass(frozen=True, slots=True)
+class StrategyId:
+    """Identity of one strategy across all of its versions."""
+
+    value: str
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.value, str) or _ASSET_ID.fullmatch(self.value) is None:
+            raise ValueError("strategy_id must be a stable non-blank token")
+
+    @classmethod
+    def generate(cls) -> StrategyId:
+        return cls(str(uuid.uuid4()))
+
+    @classmethod
+    def parse(cls, value: str) -> StrategyId:
+        return cls(value.strip())
+
+
+@dataclass(frozen=True, slots=True)
+class ExperimentId:
+    """Identity of one research experiment."""
+
+    value: str
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.value, str) or _ASSET_ID.fullmatch(self.value) is None:
+            raise ValueError("experiment_id must be a stable non-blank token")
+
+    @classmethod
+    def generate(cls) -> ExperimentId:
+        return cls(str(uuid.uuid4()))
+
+    @classmethod
+    def parse(cls, value: str) -> ExperimentId:
         return cls(value.strip())
