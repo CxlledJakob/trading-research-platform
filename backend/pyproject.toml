@@ -17,6 +17,7 @@ dev = [
     "ruff>=0.8.0",
 ]
 poc = [
+    "backtrader>=1.9.78.123",
     "yfinance>=0.2.50",
 ]
 

@@ -49,6 +49,17 @@ python -m scripts.run_provider_poc
 
 Das Skript schreibt die Capability-Matrix nach `docs/wp1/`. Rohantworten und Zwischenergebnisse liegen unter `data/market/wp1/` und werden nicht versioniert. yfinance hat kein natives 4H-Intervall; dafür wird keine umgerechnete Serie als 4H ausgegeben.
 
+## V2 · WP01 Backtrader-Vergleich
+
+Ebenfalls nach `uv sync --group poc`, im Repository-Root:
+
+```text
+$env:PYTHONPATH = "backend"
+backend/.venv/Scripts/python.exe -m scripts.run_backtrader_poc
+```
+
+Das Skript rechnet die Vergleichsfälle in der V1-Engine und in Backtrader und schreibt `docs/v2/wp01-backtrader-cases.md`. Die Bewertung steht in `docs/v2/wp01-backtrader-review.md`. Backtrader gehört nur zur Gruppe `poc`; `backend/app` importiert es nicht.
+
 ## WP2 Core Domain
 
 Die Typen für Identität, Geld, Menge, Asset, Zeit, Timeframe und Bar liegen unter `backend/app/domain/`. Ein einzelnes Wertpapier rechnet in seiner eigenen Währung. Der Startwert dafür ist 10000 in dieser Währung. Ein Backtest bleibt in dieser Währung. Nur die manuellen Konten rechnen einen gespeicherten Euro-Kurs in Euro um.
