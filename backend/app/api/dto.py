@@ -5,6 +5,7 @@ Amounts and rates are strings so a binary float never enters the domain.
 
 from __future__ import annotations
 
+import json
 from datetime import datetime
 from decimal import Decimal
 from typing import Any, Literal
@@ -379,6 +380,16 @@ class GridRequest(BaseModel):
         )
 
 
+class SplitResponse(BaseModel):
+    train_bars: int
+    validation_bars: int
+    test_bars: int
+    validation_start: datetime
+    validation_end: datetime
+    test_start: datetime
+    test_end: datetime
+
+
 class GridPreviewResponse(BaseModel):
     candidates: int
     limit: int
@@ -389,6 +400,7 @@ class GridPreviewResponse(BaseModel):
     grid_size: int
     algorithm: str
     requested_algorithm: str
+    split: SplitResponse | None = None
 
 
 class RangeResponse(BaseModel):
@@ -407,6 +419,10 @@ class CandidateResponse(BaseModel):
     score: str
     constraints: list[str]
     valid: bool
+    validation_metrics: dict[str, str | None] | None = None
+    validation_error: str | None = None
+    validation_score: str | None = None
+    validation_valid: bool | None = None
 
 
 class TermResponse(BaseModel):
@@ -422,12 +438,20 @@ class ConstraintResponse(BaseModel):
 
 
 class RecommendationResponse(BaseModel):
-    """``stability`` is the mean score of the candidate and its tested
-    neighbours on the grid."""
+    """``basis`` is ``validation`` or ``plateau``. Stability belongs to the
+    plateau; ``validation_score`` belongs to the split."""
 
     candidate: int
-    stability: str
-    neighbours: int
+    basis: str
+    stability: str | None = None
+    neighbours: int | None = None
+    validation_score: str | None = None
+
+
+class OosResponse(BaseModel):
+    candidate: int
+    metrics: dict[str, str | None] | None
+    error: str | None
 
 
 class JobResponse(BaseModel):
@@ -457,6 +481,8 @@ class JobResponse(BaseModel):
     grid_size: int | None
     seed: int | None
     random_seed: bool
+    split: SplitResponse | None = None
+    oos: OosResponse | None = None
 
 
 def grid_preview_response(preview: GridPreview) -> GridPreviewResponse:
@@ -470,6 +496,7 @@ def grid_preview_response(preview: GridPreview) -> GridPreviewResponse:
         grid_size=preview.grid_size,
         algorithm=preview.algorithm,
         requested_algorithm=preview.requested_algorithm,
+        split=_split_response(preview.split),
     )
 
 
@@ -525,6 +552,12 @@ def job_response(view: JobView) -> JobResponse:
                 score=_score_text(c.score),
                 constraints=[status.value for status in c.statuses],
                 valid=c.valid,
+                validation_metrics=c.validation_metrics,
+                validation_error=c.validation_error,
+                validation_score=None
+                if c.validation_score is None
+                else _score_text(c.validation_score),
+                validation_valid=c.validation_valid,
             )
             for c in view.top
         ],
@@ -532,14 +565,42 @@ def job_response(view: JobView) -> JobResponse:
         if view.recommendation is None
         else RecommendationResponse(
             candidate=view.recommendation.candidate,
-            stability=_score_text(view.recommendation.stability),
+            basis=view.recommendation.basis,
+            stability=None
+            if view.recommendation.stability is None
+            else _score_text(view.recommendation.stability),
             neighbours=view.recommendation.neighbours,
+            validation_score=None
+            if view.recommendation.validation_score is None
+            else _score_text(view.recommendation.validation_score),
         ),
         algorithm=view.algorithm,
         requested_algorithm=view.requested_algorithm,
         grid_size=view.grid_size,
         seed=view.seed,
         random_seed=view.random_seed,
+        split=_split_response(view.split),
+        oos=None
+        if job.oos_candidate is None
+        else OosResponse(
+            candidate=job.oos_candidate,
+            metrics=None if job.oos_metrics is None else json.loads(job.oos_metrics),
+            error=job.oos_error,
+        ),
+    )
+
+
+def _split_response(window: Any) -> SplitResponse | None:
+    if window is None:
+        return None
+    return SplitResponse(
+        train_bars=window.train_bars,
+        validation_bars=window.validation_bars,
+        test_bars=window.test_bars,
+        validation_start=window.validation_start,
+        validation_end=window.validation_end,
+        test_start=window.test_start,
+        test_end=window.test_end,
     )
 
 

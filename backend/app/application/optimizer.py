@@ -6,12 +6,13 @@ recommended candidate comes from the top five; see ``scoring``.
 A job searches a narrowed grid on one asset, either every candidate or a
 TPE search within a budget of candidates. A budget that covers the grid
 runs the grid. A TPE job without a seed draws one and stores it. The data
-basis is either the train part, the first 60 % of the daily bars of the
-period with the rest kept back as holdout, or the whole period. The job
-stores the effective period, so a candidate opened as a backtest reads
-exactly the bars the search used. Jobs run one after another on a
-background thread; the candidates of a job run in low-priority worker
-processes. Each candidate is one compact row of values and metrics.
+basis is either the fixed 60/20/20 split, where the search sees only train,
+validation then selects the recommendation, and the test stays locked, or
+the whole period. The job stores the effective windows, so a candidate
+opened as a backtest reads exactly the bars the search used. Jobs run one
+after another on a background thread; the candidates of a job run in
+low-priority worker processes. Each candidate is one compact row of values
+and metrics.
 """
 
 from __future__ import annotations
@@ -23,7 +24,7 @@ import queue
 import secrets
 import threading
 import uuid
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from concurrent.futures import Future, ProcessPoolExecutor, as_completed
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass
@@ -42,7 +43,13 @@ from app.application.grid_worker import (
 )
 from app.application.library import Library
 from app.application.research import BacktestInput, Research, build_costs
-from app.application.search import Batch, GridSearch, TpeSearch, metric_values
+from app.application.search import (
+    Batch,
+    GridSearch,
+    TpeSearch,
+    metric_values,
+    parsed_metrics,
+)
 from app.application.strategies import CostInput, SizingInput, StrategyInput
 from app.domain.research.experiment import TOP_CANDIDATES, Algorithm
 from app.domain.research.grid import (
@@ -50,7 +57,6 @@ from app.domain.research.grid import (
     Range,
     check_size,
     narrow,
-    train_count,
 )
 from app.domain.research.objective import (
     Bound,
@@ -63,8 +69,15 @@ from app.domain.research.objective import (
     unique_constraints,
 )
 from app.domain.research.parameters import ParameterSet, ParameterSpace
-from app.domain.research.scoring import Recommendation, Scored, recommend, score
+from app.domain.research.scoring import (
+    Recommendation,
+    Scored,
+    recommend,
+    recommend_validation,
+    score,
+)
 from app.domain.research.scoring import ranked as rank_scored
+from app.domain.research.split import split_counts
 from app.infrastructure.storage import open_storage
 from app.infrastructure.storage.optimizations import (
     DONE,
@@ -147,6 +160,18 @@ class GridPreview:
     grid_size: int
     algorithm: str
     requested_algorithm: str
+    split: SplitPreview | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class SplitPreview:
+    train_bars: int
+    validation_bars: int
+    test_bars: int
+    validation_start: datetime
+    validation_end: datetime
+    test_start: datetime
+    test_end: datetime
 
 
 @dataclass(frozen=True, slots=True)
@@ -158,6 +183,10 @@ class CandidateView:
     score: Decimal
     statuses: tuple[ConstraintStatus, ...]
     valid: bool
+    validation_metrics: dict[str, str | None] | None = None
+    validation_error: str | None = None
+    validation_score: Decimal | None = None
+    validation_valid: bool | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -176,6 +205,14 @@ class JobView:
     grid_size: int | None
     seed: int | None
     random_seed: bool
+    split: SplitPreview | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class _Validation:
+    plan: Plan
+    objective: Objective
+    constraints: tuple[Constraint, ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -185,6 +222,7 @@ class _Prepared:
     preview: GridPreview
     objective: Objective
     constraints: tuple[Constraint, ...]
+    validation: _Validation | None = None
 
 
 class GridRunner:
@@ -194,19 +232,23 @@ class GridRunner:
         self._root = Path(root)
         self._workers = max(1, workers)
         self._clock = clock or _now
-        self._queue: queue.Queue[tuple[str, Plan, Search] | None] = queue.Queue()
+        self._queue: queue.Queue[
+            tuple[str, Plan, Search, _Validation | None] | None
+        ] = queue.Queue()
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
         self._lock = threading.Lock()
 
-    def submit(self, job_id: str, plan: Plan, search: Search) -> None:
+    def submit(
+        self, job_id: str, plan: Plan, search: Search, validation: _Validation | None
+    ) -> None:
         with self._lock:
             if self._thread is None:
                 self._thread = threading.Thread(
                     target=self._loop, name="grid-optimizer", daemon=True
                 )
                 self._thread.start()
-        self._queue.put((job_id, plan, search))
+        self._queue.put((job_id, plan, search, validation))
 
     def wait_idle(self, timeout: float) -> bool:
         """Block until every submitted job finished. For tests."""
@@ -240,7 +282,14 @@ class GridRunner:
         finally:
             storage.close()
 
-    def _run(self, storage: Storage, job_id: str, plan: Plan, search: Search) -> None:
+    def _run(
+        self,
+        storage: Storage,
+        job_id: str,
+        plan: Plan,
+        search: Search,
+        validation: _Validation | None,
+    ) -> None:
         jobs = storage.optimizations
         try:
             if self._stop.is_set():
@@ -258,12 +307,45 @@ class GridRunner:
                             pending = []
                     jobs.add_candidates(job_id, pending)
                     search.tell(finished)
+            if validation is not None:
+                self._validate(storage, job_id, validation)
             jobs.finish(job_id, DONE, self._clock(), None)
         except _Stopped:
             jobs.finish(job_id, FAILED, self._clock(), "stopped with the server")
         except Exception as exc:
             _LOG.error("optimizer job failed job=%s", job_id, exc_info=exc)
             jobs.finish(job_id, FAILED, self._clock(), str(exc) or "failed")
+
+    def _validate(self, storage: Storage, job_id: str, validation: _Validation) -> None:
+        """Score the train top five on the validation window."""
+        jobs = storage.optimizations
+        rows = jobs.candidates(job_id)
+        order = rank_scored(
+            score(
+                validation.objective,
+                validation.constraints,
+                [(row.candidate, metric_values(row)) for row in rows],
+            )
+        )
+        chosen = {item.candidate for item in order[:TOP_CANDIDATES]}
+        batch: Batch = []
+        for row in rows:
+            if row.candidate not in chosen:
+                continue
+            if row.error is not None:
+                jobs.set_validation(job_id, row.candidate, None, row.error)
+                continue
+            batch.append(
+                (
+                    row.candidate,
+                    parameter_set(validation.plan.space, json.loads(row.parameters)),
+                )
+            )
+        with self._executor(validation.plan) as execute:
+            for result in execute(batch):
+                jobs.set_validation(
+                    job_id, result.candidate, result.metrics, result.error
+                )
 
     @contextmanager
     def _executor(self, plan: Plan) -> Iterator[Execute]:
@@ -351,7 +433,7 @@ class Optimizer:
             finished_at=None,
         )
         self._storage.optimizations.insert(job)
-        self._runner.submit(job.job_id, prepared.plan, search)
+        self._runner.submit(job.job_id, prepared.plan, search, prepared.validation)
         return self.job(job.job_id)
 
     def jobs(self) -> tuple[JobView, ...]:
@@ -361,6 +443,40 @@ class Optimizer:
 
     def job(self, job_id: str) -> JobView:
         return self._view(self._job(job_id), ranked=True)
+
+    def holdout(self, job_id: str) -> JobView:
+        """Evaluate the locked test window of the recommended candidate once."""
+        job = self._job(job_id)
+        if job.status != DONE:
+            raise InvalidRequest("the holdout opens when the run has finished")
+        config = json.loads(job.config)
+        if not config.get("split"):
+            raise InvalidRequest("this run has no locked holdout")
+        view = self.job(job_id)
+        chosen = view.recommendation
+        if chosen is None or chosen.basis != "validation":
+            raise InvalidRequest("the holdout opens for the recommended candidate")
+        if job.oos_candidate is not None:
+            if job.oos_candidate != chosen.candidate:
+                raise InvalidRequest("the holdout is already stored")
+            return view
+        stored = self._storage.optimizations.candidate(job_id, chosen.candidate)
+        if stored is None:
+            raise NotFound("candidate does not exist")
+        plan = self._oos_plan(job, config)
+        result = evaluate(
+            plan,
+            chosen.candidate,
+            parameter_set(plan.space, json.loads(stored.parameters)),
+        )
+        saved = self._storage.optimizations.set_oos(
+            job_id, chosen.candidate, result.metrics, result.error
+        )
+        if not saved:
+            job = self._job(job_id)
+            if job.oos_candidate != chosen.candidate:
+                raise InvalidRequest("the holdout is already stored")
+        return self.job(job_id)
 
     def backtest(self, job_id: str, candidate: int) -> StoredRun:
         job = self._job(job_id)
@@ -403,10 +519,9 @@ class Optimizer:
         )
         best = rank_scored(scored)[:TOP_CANDIDATES]
         by_number = {row.candidate: row for row in rows}
-        recommendation: Recommendation | None = None
-        if any(item.valid for item in best):
-            grid, values = self._tested(job, ranges, rows)
-            recommendation = recommend(best, scored, values, grid)
+        window = _stored_split(config.get("split"))
+        checked = _validation_scores(objective, constraints, best, by_number)
+        recommendation = self._choose(job, ranges, rows, best, scored, window, checked)
         return JobView(
             job=job,
             strategy_name=name,
@@ -416,7 +531,10 @@ class Optimizer:
             failed_candidates=sum(1 for row in rows if row.error is not None),
             valid_candidates=sum(1 for item in scored if item.valid),
             top=tuple(
-                _candidate_view(by_number[item.candidate], item) for item in best
+                _candidate_view(
+                    by_number[item.candidate], item, checked.get(item.candidate)
+                )
+                for item in best
             ),
             recommendation=recommendation,
             algorithm=config.get("algorithm", GRID),
@@ -424,6 +542,59 @@ class Optimizer:
             grid_size=config.get("grid_size"),
             seed=config.get("seed"),
             random_seed=config.get("random_seed", False),
+            split=window,
+        )
+
+    def _choose(
+        self,
+        job: StoredJob,
+        ranges: tuple[Range, ...],
+        rows: Sequence[StoredCandidate],
+        best: Sequence[Scored],
+        scored: Sequence[Scored],
+        window: SplitPreview | None,
+        checked: Mapping[int, Scored],
+    ) -> Recommendation | None:
+        """Validation selects a split run; a full run keeps the plateau."""
+        if window is not None:
+            return recommend_validation(best, checked)
+        if not any(item.valid for item in best):
+            return None
+        grid, values = self._tested(job, ranges, rows)
+        return recommend(best, scored, values, grid)
+
+    def _oos_plan(self, job: StoredJob, config: dict[str, Any]) -> Plan:
+        """Train and validation as warmup, trades only in the stored test."""
+        split = config["split"]
+        test_start = datetime.fromisoformat(split["test_start"])
+        test_end = datetime.fromisoformat(split["test_end"])
+        version = self._library.program(job.strategy_id, job.strategy_version)
+        base = space(version.parameters)
+        asset = self._research.asset(job.asset_id)
+        sizing = SizingInput(**config["sizing"])
+        daily, intraday = self._research.backtest_bars(
+            asset, job.period_start, test_end
+        )
+        section = next(
+            index for index, bar in enumerate(daily) if bar.timestamp >= test_start
+        )
+        return Plan(
+            asset=asset,
+            daily=daily,
+            intraday=intraday,
+            program=_program_text(version.program),
+            space=base,
+            sizer=builder_sizer(
+                sizing.method,
+                sizing.compounding,
+                sizing.units,
+                sizing.amount,
+                sizing.percent,
+                sizing.stop,
+                asset.currency,
+            ),
+            costs=build_costs(CostInput(**config["costs"]), asset.currency),
+            section=section,
         )
 
     def _tested(
@@ -465,39 +636,84 @@ class Optimizer:
             asset.currency,
         )
         costs = build_costs(request.costs, asset.currency)
-        daily, _ = self._research.backtest_bars(asset, request.start, request.end)
-        start = request.start or daily[0].timestamp
-        holdout: datetime | None = None
+        span, span_intraday = self._research.backtest_bars(
+            asset, request.start, request.end
+        )
+        start = request.start or span[0].timestamp
+        program = _program_text(version.program)
+        validation: _Validation | None = None
+        window: SplitPreview | None = None
         if request.data_mode == TRAIN:
             try:
-                count = train_count(len(daily))
+                parts = split_counts(len(span))
             except ValueError as exc:
                 raise InvalidRequest(str(exc)) from exc
-            holdout = daily[count].timestamp
-            end = holdout - _TICK
+            validation_start = span[parts.validation_at].timestamp
+            test_start = span[parts.test_at].timestamp
+            train_end = validation_start - _TICK
+            validation_end = test_start - _TICK
+            test_end = request.end or span[-1].timestamp + _DAY - _TICK
+            plan = Plan(
+                asset=asset,
+                daily=span[: parts.train],
+                intraday=_through(span_intraday, train_end),
+                program=program,
+                space=base,
+                sizer=sizer,
+                costs=costs,
+            )
+            validation = _Validation(
+                Plan(
+                    asset=asset,
+                    daily=span[: parts.test_at],
+                    intraday=_through(span_intraday, validation_end),
+                    program=program,
+                    space=base,
+                    sizer=sizer,
+                    costs=costs,
+                    section=parts.train,
+                ),
+                objective,
+                constraints,
+            )
+            end = train_end
+            holdout: datetime | None = validation_start
+            measured = parts.train
+            window = SplitPreview(
+                parts.train,
+                parts.validation,
+                parts.test,
+                validation_start,
+                validation_end,
+                test_start,
+                test_end,
+            )
         else:
-            end = request.end or daily[-1].timestamp + _DAY - _TICK
-        daily, intraday = self._research.backtest_bars(asset, start, end)
-        plan = Plan(
-            asset=asset,
-            daily=daily,
-            intraday=intraday,
-            program=_program_text(version.program),
-            space=base,
-            sizer=sizer,
-            costs=costs,
-        )
+            end = request.end or span[-1].timestamp + _DAY - _TICK
+            daily, intraday = self._research.backtest_bars(asset, start, end)
+            plan = Plan(
+                asset=asset,
+                daily=daily,
+                intraday=intraday,
+                program=program,
+                space=base,
+                sizer=sizer,
+                costs=costs,
+            )
+            holdout = None
+            measured = len(daily)
         preview = GridPreview(
             candidates,
             start,
             end,
-            len(daily),
+            measured,
             holdout,
             grid_size,
             algorithm,
             request.algorithm,
+            window,
         )
-        return _Prepared(plan, grid, preview, objective, constraints)
+        return _Prepared(plan, grid, preview, objective, constraints, validation)
 
 
 def _goal(
@@ -619,12 +835,56 @@ def _config(request: GridInput, prepared: _Prepared, seed: int) -> str:
             "requested_algorithm": request.algorithm,
             "seed": seed if searched else None,
             "sizing": asdict(request.sizing),
+            "split": None if preview.split is None else _split_config(preview.split),
         },
         sort_keys=True,
     )
 
 
-def _candidate_view(row: StoredCandidate, scored: Scored) -> CandidateView:
+def _split_config(window: SplitPreview) -> dict[str, Any]:
+    return {
+        "test_bars": window.test_bars,
+        "test_end": window.test_end.isoformat(),
+        "test_start": window.test_start.isoformat(),
+        "train_bars": window.train_bars,
+        "validation_bars": window.validation_bars,
+        "validation_end": window.validation_end.isoformat(),
+        "validation_start": window.validation_start.isoformat(),
+    }
+
+
+def _stored_split(raw: Any) -> SplitPreview | None:
+    if not isinstance(raw, dict):
+        return None
+    return SplitPreview(
+        raw["train_bars"],
+        raw["validation_bars"],
+        raw["test_bars"],
+        datetime.fromisoformat(raw["validation_start"]),
+        datetime.fromisoformat(raw["validation_end"]),
+        datetime.fromisoformat(raw["test_start"]),
+        datetime.fromisoformat(raw["test_end"]),
+    )
+
+
+def _validation_scores(
+    objective: Objective,
+    constraints: tuple[Constraint, ...],
+    best: Sequence[Scored],
+    rows: Mapping[int, StoredCandidate],
+) -> dict[int, Scored]:
+    present = [
+        (item.candidate, parsed_metrics(rows[item.candidate].validation_metrics))
+        for item in best
+        if rows[item.candidate].validation_metrics is not None
+    ]
+    return {item.candidate: item for item in score(objective, constraints, present)}
+
+
+def _candidate_view(
+    row: StoredCandidate, scored: Scored, validation: Scored | None
+) -> CandidateView:
+    checked = row.validation_metrics is not None or row.validation_error is not None
     return CandidateView(
         candidate=row.candidate,
         values=json.loads(row.parameters),
@@ -633,7 +893,21 @@ def _candidate_view(row: StoredCandidate, scored: Scored) -> CandidateView:
         score=scored.score,
         statuses=scored.statuses,
         valid=scored.valid,
+        validation_metrics=None
+        if row.validation_metrics is None
+        else json.loads(row.validation_metrics),
+        validation_error=row.validation_error,
+        validation_score=None if validation is None else validation.score,
+        validation_valid=None
+        if not checked
+        else validation is not None
+        and validation.valid
+        and row.validation_error is None,
     )
+
+
+def _through(bars: Sequence[Any], end: datetime) -> tuple[Any, ...]:
+    return tuple(bar for bar in bars if bar.timestamp <= end)
 
 
 def _parse(kind: Any, value: str, label: str) -> Any:

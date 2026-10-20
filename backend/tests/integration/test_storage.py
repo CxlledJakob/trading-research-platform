@@ -16,6 +16,7 @@ from app.infrastructure.storage.schema import (
     ALERTS_SQL,
     LIBRARY_SQL,
     MANUAL_SQL,
+    OPTIMIZER_SQL,
     RUN_SOURCE_SQL,
     RUNS_SQL,
     SCHEMA_SQL,
@@ -293,7 +294,7 @@ def test_version_1_database_gains_the_update_log(tmp_path) -> None:
     ).fetchone()
     connection.close()
 
-    assert version == 8
+    assert version == 9
     assert table is not None
     assert runs is not None
 
@@ -315,7 +316,7 @@ def test_version_2_database_gains_the_run_tables(tmp_path) -> None:
     ).fetchone()
     connection.close()
 
-    assert version == 8
+    assert version == 9
     assert table is not None
 
 
@@ -339,7 +340,7 @@ def test_version_3_database_gains_the_manual_accounts(tmp_path) -> None:
     ).fetchone()
     connection.close()
 
-    assert version == 8
+    assert version == 9
     assert cash[0] == "10000"
     assert rate[0] == "1"
 
@@ -361,7 +362,7 @@ def test_version_4_database_gains_the_alert_tables(tmp_path) -> None:
     ).fetchone()
     connection.close()
 
-    assert version == 8
+    assert version == 9
     assert table is not None
 
 
@@ -382,7 +383,7 @@ def test_version_5_database_gains_the_strategy_source(tmp_path) -> None:
     columns = {row[1] for row in connection.execute("PRAGMA table_info(backtest_runs)")}
     connection.close()
 
-    assert version == 8
+    assert version == 9
     assert "strategy_source" in columns
 
 
@@ -414,7 +415,7 @@ def test_version_6_database_gains_the_strategy_library(tmp_path) -> None:
     columns = {row[1] for row in connection.execute("PRAGMA table_info(backtest_runs)")}
     connection.close()
 
-    assert version == 8
+    assert version == 9
     assert {"strategies", "strategy_versions"} <= tables
     assert {"library_strategy_id", "library_version"} <= columns
 
@@ -447,8 +448,42 @@ def test_version_seven_database_gains_optimizer_tables(tmp_path) -> None:
     }
     connection.close()
 
-    assert version == 8
+    assert version == 9
     assert {"optimizer_jobs", "optimizer_candidates"} <= tables
+
+
+def test_version_eight_database_gains_the_split_columns(tmp_path) -> None:
+    path = tmp_path / "platform.sqlite"
+    connection = sqlite3.connect(path)
+    connection.executescript(
+        SCHEMA_SQL
+        + SERIES_UPDATES_SQL
+        + RUNS_SQL
+        + MANUAL_SQL
+        + ALERTS_SQL
+        + RUN_SOURCE_SQL
+        + LIBRARY_SQL
+        + OPTIMIZER_SQL
+    )
+    connection.execute("PRAGMA user_version = 8")
+    connection.commit()
+    connection.close()
+
+    with open_storage(tmp_path):
+        pass
+    connection = sqlite3.connect(path)
+    version = connection.execute("PRAGMA user_version").fetchone()[0]
+    columns = {
+        row[1] for row in connection.execute("PRAGMA table_info(optimizer_jobs)")
+    }
+    candidate = {
+        row[1] for row in connection.execute("PRAGMA table_info(optimizer_candidates)")
+    }
+    connection.close()
+
+    assert version == 9
+    assert {"oos_candidate", "oos_metrics", "oos_error"} <= columns
+    assert {"validation_metrics", "validation_error"} <= candidate
 
 
 def test_unsupported_database_version_is_rejected(tmp_path) -> None:

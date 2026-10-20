@@ -311,6 +311,12 @@ def _router() -> APIRouter:
     ) -> JobResponse:
         return job_response(optimizer.job(job_id))
 
+    @router.post("/optimizations/{job_id}/holdout", response_model=JobResponse)
+    def open_holdout(
+        job_id: str, optimizer: Optimizer = Depends(_optimizer)
+    ) -> JobResponse:
+        return job_response(optimizer.holdout(job_id))
+
     @router.post(
         "/optimizations/{job_id}/candidates/{candidate}/backtest",
         response_model=RunDetailResponse,

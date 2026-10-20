@@ -1,7 +1,7 @@
 """V2 research domain: experiments, strategy versions, search spaces.
 
 These types describe research. They do not run it. Storage arrives with
-WP08 and WP17, scoring with WP11, the split with WP12.
+WP08 and WP17, scoring with WP11. The 60/20/20 split lives in ``split``.
 """
 
 from app.domain.research.benchmark import Benchmark, BenchmarkKind

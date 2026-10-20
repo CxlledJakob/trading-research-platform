@@ -25,6 +25,7 @@ from app.domain.backtesting.decision import Context, Strategy
 from app.domain.execution.costs import CostProfile
 from app.domain.ids import AssetId
 from app.domain.market_data.bar import Adjustment, Bar, Timeframe, series_adjustment
+from app.domain.market_data.time import to_utc
 from app.domain.orders.model import Fill, OrderTicket
 from app.domain.portfolio.account import Account
 from app.domain.portfolio.sizer import Sizer
@@ -76,10 +77,13 @@ def run_backtest(
     strategy_version: str,
     run_id: str | None = None,
     sizer: Sizer | None = None,
+    trade_from: datetime | None = None,
 ) -> BacktestResult:
     """Run one asset from the first daily close to the last daily close.
 
-    ``sizer`` sizes buy decisions that carry no size of their own.
+    ``sizer`` sizes buy decisions that carry no size of their own. ``trade_from``
+    keeps earlier bars as warmup: the strategy sees them, and orders start at
+    the first bar at or after that time. The recorded period starts there.
     """
     if not strategy_version.strip():
         raise ValueError("strategy version must not be blank")
@@ -95,6 +99,7 @@ def run_backtest(
     if sizer is not None and sizer.amount is not None:
         if sizer.amount.currency != asset.currency:
             raise ValueError("sizing currency differs from the asset")
+    opened = _trade_start(bars, trade_from)
     core = ExecutionCore(
         asset, costs, opened_at=bars[0].timestamp, intraday=subbars, sizer=sizer
     )
@@ -110,13 +115,13 @@ def run_backtest(
         )
         if following is None:
             closed_at_end = core.close_at_end(bar)
-        else:
+        elif index >= opened:
             core.submit(decision, bar.timestamp)
 
     return BacktestResult(
         run_id or f"run-{uuid4()}",
         asset.asset_id,
-        bars[0].timestamp,
+        bars[opened].timestamp,
         bars[-1].timestamp,
         Timeframe.DAILY,
         strategy_version.strip(),
@@ -132,6 +137,16 @@ def run_backtest(
         tuple(core.rejections),
         core.tickets(),
     )
+
+
+def _trade_start(bars: Sequence[Bar], trade_from: datetime | None) -> int:
+    if trade_from is None:
+        return 0
+    moment = to_utc(trade_from)
+    for index, bar in enumerate(bars):
+        if bar.timestamp >= moment:
+            return index
+    raise ValueError("trade start lies after the bars")
 
 
 def _series(bars: Sequence[Bar], asset: Asset, timeframe: Timeframe) -> tuple[Bar, ...]:

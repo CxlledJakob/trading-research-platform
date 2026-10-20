@@ -613,6 +613,15 @@ tr.has-problem input,
   max-width: 32rem;
 }
 
+.optimizer-holdout {
+  margin-top: 12px;
+}
+
+.optimizer-holdout h2 {
+  font-size: 1rem;
+  margin: 0 0 6px;
+}
+
 .optimizer-job h2,
 .optimizer-history h2 {
   font-size: 1rem;

@@ -27,15 +27,20 @@ Batch = list[tuple[int, ParameterSet]]
 _METRICS = {metric.value: metric for metric in Metric}
 
 
-def metric_values(row: StoredCandidate) -> Metrics:
-    """Metrics of a stored candidate; a failed candidate has none."""
-    if row.metrics is None:
+def parsed_metrics(text: str | None) -> Metrics:
+    """Metrics from one stored JSON object. Missing text means no metrics."""
+    if text is None:
         return {}
     return {
         _METRICS[name]: None if value is None else Decimal(value)
-        for name, value in json.loads(row.metrics).items()
+        for name, value in json.loads(text).items()
         if name in _METRICS
     }
+
+
+def metric_values(row: StoredCandidate) -> Metrics:
+    """Metrics of a stored candidate; a failed candidate has none."""
+    return parsed_metrics(row.metrics)
 
 
 class GridSearch:

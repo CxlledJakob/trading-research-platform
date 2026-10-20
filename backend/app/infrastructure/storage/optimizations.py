@@ -37,6 +37,9 @@ class StoredJob:
     error: str | None
     created_at: datetime
     finished_at: datetime | None
+    oos_candidate: int | None = None
+    oos_metrics: str | None = None
+    oos_error: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -45,11 +48,14 @@ class StoredCandidate:
     parameters: str
     metrics: str | None
     error: str | None
+    validation_metrics: str | None = None
+    validation_error: str | None = None
 
 
 _JOB_COLUMNS = """
     job_id, strategy_id, strategy_version, asset_id, data_mode, period_start,
-    period_end, config, status, total, done, error, created_at, finished_at
+    period_end, config, status, total, done, error, created_at, finished_at,
+    oos_candidate, oos_metrics, oos_error
 """
 
 
@@ -60,7 +66,7 @@ class SqliteOptimizationRepository:
     def insert(self, job: StoredJob) -> None:
         self._connection.execute(
             f"INSERT INTO optimizer_jobs ({_JOB_COLUMNS}) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 job.job_id,
                 job.strategy_id,
@@ -76,6 +82,9 @@ class SqliteOptimizationRepository:
                 job.error,
                 _time(job.created_at),
                 None if job.finished_at is None else _time(job.finished_at),
+                job.oos_candidate,
+                job.oos_metrics,
+                job.oos_error,
             ),
         )
         self._connection.commit()
@@ -138,6 +147,36 @@ class SqliteOptimizationRepository:
             (status, error, _time(finished_at), job_id),
         )
 
+    def set_validation(
+        self, job_id: str, candidate: int, metrics: str | None, error: str | None
+    ) -> None:
+        updated = self._connection.execute(
+            """
+            UPDATE optimizer_candidates
+            SET validation_metrics = ?, validation_error = ?
+            WHERE job_id = ? AND candidate = ?
+            """,
+            (metrics, error, job_id, candidate),
+        )
+        self._connection.commit()
+        if updated.rowcount != 1:
+            raise StorageError("unknown optimizer candidate")
+
+    def set_oos(
+        self, job_id: str, candidate: int, metrics: str | None, error: str | None
+    ) -> bool:
+        """Store the holdout once. Returns false when one is already stored."""
+        updated = self._connection.execute(
+            """
+            UPDATE optimizer_jobs
+            SET oos_candidate = ?, oos_metrics = ?, oos_error = ?
+            WHERE job_id = ? AND oos_candidate IS NULL
+            """,
+            (candidate, metrics, error, job_id),
+        )
+        self._connection.commit()
+        return updated.rowcount == 1
+
     def interrupt_unfinished(self, finished_at: datetime) -> int:
         """Fail jobs a stopped process left queued or running."""
         updated = self._connection.execute(
@@ -153,7 +192,8 @@ class SqliteOptimizationRepository:
     def candidates(self, job_id: str) -> tuple[StoredCandidate, ...]:
         rows = self._connection.execute(
             """
-            SELECT candidate, parameters, metrics, error
+            SELECT candidate, parameters, metrics, error,
+                validation_metrics, validation_error
             FROM optimizer_candidates
             WHERE job_id = ?
             ORDER BY candidate
@@ -165,7 +205,8 @@ class SqliteOptimizationRepository:
     def candidate(self, job_id: str, candidate: int) -> StoredCandidate | None:
         row = self._connection.execute(
             """
-            SELECT candidate, parameters, metrics, error
+            SELECT candidate, parameters, metrics, error,
+                validation_metrics, validation_error
             FROM optimizer_candidates
             WHERE job_id = ? AND candidate = ?
             """,
@@ -201,6 +242,9 @@ def _job(row: sqlite3.Row) -> StoredJob:
         error=row["error"],
         created_at=datetime.fromisoformat(row["created_at"]),
         finished_at=None if finished is None else datetime.fromisoformat(finished),
+        oos_candidate=row["oos_candidate"],
+        oos_metrics=row["oos_metrics"],
+        oos_error=row["oos_error"],
     )
 
 
@@ -210,4 +254,6 @@ def _candidate(row: sqlite3.Row) -> StoredCandidate:
         parameters=row["parameters"],
         metrics=row["metrics"],
         error=row["error"],
+        validation_metrics=row["validation_metrics"],
+        validation_error=row["validation_error"],
     )

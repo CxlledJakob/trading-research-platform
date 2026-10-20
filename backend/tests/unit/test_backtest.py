@@ -112,6 +112,26 @@ def test_close_signal_fills_at_the_next_open_and_not_on_the_same_bar() -> None:
     assert result.intrabar_resolution == "none"
 
 
+def test_trade_from_reads_earlier_bars_without_trading_them() -> None:
+    strategy = _Script({1: Decision(enter=_units()), 3: Decision(enter=_units())})
+    bars = [_bar(day, "40", "50", "40", "50") for day in range(1, 5)]
+
+    result = run_backtest(
+        _ASSET,
+        bars,
+        strategy,
+        _zero(),
+        strategy_version="test",
+        run_id="run-warmup",
+        trade_from=bars[2].timestamp,
+    )
+
+    assert strategy.lengths == [1, 2, 3, 4]
+    assert result.period_start == bars[2].timestamp
+    assert result.fills[0].order.timestamp == bars[3].timestamp
+    assert result.fills[0].price.amount == Decimal(40)
+
+
 def test_a_single_bar_does_not_fill_the_signal() -> None:
     result = _run(
         [_bar(1, "40", "50", "40", "50")], _Script({1: Decision(enter=_units())})

@@ -139,7 +139,7 @@ describe("optimizer model", () => {
   });
 
   it("names the two data bases and the default directions", () => {
-    expect(dataModeLabel("train")).toBe("Nur Train (erste 60 %, Holdout geschützt)");
+    expect(dataModeLabel("train")).toBe("Train / Validation / Test (60/20/20)");
     expect(dataModeLabel("full")).toBe("Gesamter Zeitraum (ohne Holdout-Schutz)");
     expect(defaultDirection("max_drawdown")).toBe("minimize");
     expect(defaultDirection("net_profit")).toBe("maximize");
@@ -161,6 +161,10 @@ describe("optimizer model", () => {
         score: "1.0000",
         constraints: [],
         valid: true,
+        validation_metrics: null,
+        validation_error: null,
+        validation_score: null,
+        validation_valid: null,
       }),
     ).toBe("a = 5, b = Ja");
     expect(progressText(job)).toBe("7 / 21 Kandidaten (33 %)");

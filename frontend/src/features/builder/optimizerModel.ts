@@ -63,8 +63,8 @@ export type RangeRow = {
 export const DATA_MODES: Array<[DataMode, string, string]> = [
   [
     "train",
-    "Nur Train (erste 60 %, Holdout geschützt)",
-    "Sucht nur auf den ersten 60 % der Tagesbars. Die letzten 40 % bleiben für eine spätere Prüfung unberührt.",
+    "Train / Validation / Test (60/20/20)",
+    "Die Suche sieht nur die ersten 60 %. Die mittleren 20 % wählen den empfohlenen Kandidaten. Die letzten 20 % bleiben gesperrt, bis du den Holdout dieses Kandidaten prüfst.",
   ],
   [
     "full",

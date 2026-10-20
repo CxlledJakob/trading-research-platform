@@ -19,6 +19,7 @@ from app.domain.research.scoring import (
     percentile_ranks,
     ranked,
     recommend,
+    recommend_validation,
     score,
 )
 
@@ -131,6 +132,36 @@ def test_invalid_neighbours_count_as_zero_and_invalid_top_is_skipped() -> None:
     assert chosen.neighbours == 0
     assert (
         recommend([item for item in top if not item.valid], scored, values, grid)
+        is None
+    )
+
+
+def test_validation_selects_and_keeps_the_train_rank_on_a_tie() -> None:
+    top = [
+        Scored(1, D("0.9"), (OK,)),
+        Scored(2, D("0.4"), (OK,)),
+        Scored(3, D("0.8"), (ConstraintStatus.VIOLATED,)),
+    ]
+    validation = {
+        1: Scored(1, D("0.2"), (OK,)),
+        2: Scored(2, D("0.7"), (OK,)),
+        3: Scored(3, D("1"), (OK,)),
+    }
+
+    chosen = recommend_validation(top, validation)
+    tied = recommend_validation(
+        top, {1: Scored(1, D("0.7"), (OK,)), 2: Scored(2, D("0.7"), (OK,))}
+    )
+
+    assert chosen is not None
+    assert chosen.candidate == 2
+    assert chosen.basis == "validation"
+    assert chosen.validation_score == D("0.7")
+    assert tied is not None and tied.candidate == 1
+    assert (
+        recommend_validation(
+            top, {2: Scored(2, D("0.7"), (ConstraintStatus.VIOLATED,))}
+        )
         is None
     )
 

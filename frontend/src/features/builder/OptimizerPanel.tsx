@@ -14,6 +14,7 @@ import {
   checkGrid,
   getGrid,
   listGrids,
+  openHoldout,
   startGrid,
   type GridJob,
   type GridPreview,
@@ -277,6 +278,21 @@ export function OptimizerPanel({
       setJob(await getGrid(jobIdToOpen));
     } catch (error) {
       setMessage(errorText(error));
+    }
+  }
+
+  async function openLockedHoldout() {
+    if (job === null) {
+      return;
+    }
+    setBusy(true);
+    try {
+      setJob(await openHoldout(job.job_id));
+      setMessage("Holdout gespeichert.");
+    } catch (error) {
+      setMessage(errorText(error));
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -600,9 +616,9 @@ export function OptimizerPanel({
           </button>
           <p className="builder-note">
             Ein Kandidat ist gültig, wenn er alle Bedingungen erfüllt; fehlt der Wert einer Kennzahl,
-            gilt die Bedingung als nicht erfüllt. Gültige Kandidaten stehen vorn. Empfohlen wird unter
-            den gültigen Top 5 der Kandidat, dessen getestete Nachbarn im Raster (ein Schritt in einem
-            Parameter) zusammen mit ihm den besten Durchschnitts-Score haben.
+            gilt die Bedingung als nicht erfüllt. Gültige Kandidaten stehen vorn. Bei 60/20/20 wählt
+            die Validation unter den gültigen Top 5 den besten Validation-Score. Beim gesamten Zeitraum
+            gewinnt der gültige Top-Kandidat mit dem besten Score seiner getesteten Raster-Nachbarn.
           </p>
         </fieldset>
 
@@ -725,8 +741,11 @@ export function OptimizerPanel({
           </button>
           {preview ? (
             <span className="builder-ok">
-              {previewText(preview)} · {preview.daily_bars} Tagesbars · {day(preview.period_start)} bis {day(preview.period_end)}
-              {preview.holdout_start ? ` · Holdout ab ${day(preview.holdout_start)}` : ""}
+              {previewText(preview)} · {preview.daily_bars} Tagesbars · {day(preview.period_start)} bis{" "}
+              {day(preview.period_end)}
+              {preview.split
+                ? ` · Validation ${preview.split.validation_bars} · Test ${preview.split.test_bars} gesperrt ab ${day(preview.split.test_start)}`
+                : ""}
             </span>
           ) : null}
         </div>
@@ -738,6 +757,7 @@ export function OptimizerPanel({
           assetLabel={assetLabel}
           busy={busy}
           onOpenCandidate={(candidate) => void openCandidate(candidate)}
+          onHoldout={() => void openLockedHoldout()}
         />
       ) : null}
 
@@ -751,11 +771,13 @@ function JobDetail({
   assetLabel,
   busy,
   onOpenCandidate,
+  onHoldout,
 }: {
   job: GridJob;
   assetLabel: (assetId: string) => string;
   busy: boolean;
   onOpenCandidate: (candidate: number) => void;
+  onHoldout: () => void;
 }) {
   const metrics = resultMetrics(job, SHOWN_METRICS);
   const recommended = job.recommendation;
@@ -787,9 +809,9 @@ function JobDetail({
       ) : null}
       {recommended && recommendedRank >= 0 ? (
         <p className="builder-ok">
-          Empfohlen: Rang {recommendedRank + 1} ({valuesText(job.top[recommendedRank])}).
-          Stabilität {recommended.stability} aus dem Kandidaten und{" "}
-          {recommended.neighbours === 1 ? "1 getestetem Nachbarn" : `${recommended.neighbours} getesteten Nachbarn`}.
+          {recommended.basis === "validation"
+            ? `Empfohlen nach Validation: Rang ${recommendedRank + 1} (${valuesText(job.top[recommendedRank])}). Validation-Score ${recommended.validation_score}.`
+            : `Empfohlen: Rang ${recommendedRank + 1} (${valuesText(job.top[recommendedRank])}). Stabilität ${recommended.stability} aus dem Kandidaten und ${recommended.neighbours === 1 ? "1 getestetem Nachbarn" : `${recommended.neighbours} getesteten Nachbarn`}.`}
         </p>
       ) : job.top.length > 0 ? (
         <p className="builder-message">
@@ -802,7 +824,12 @@ function JobDetail({
             <tr>
               <th>Rang</th>
               <th>Parameter</th>
-              <th title="Gewichteter Mittelwert der Ränge, 0 bis 1">Score</th>
+              <th title="Gewichteter Mittelwert der Ränge auf dem Train, 0 bis 1">Score</th>
+              {job.split ? (
+                <th title="Score auf den mittleren 20 %, Indikatoren mit Train als Warmup">
+                  Validation
+                </th>
+              ) : null}
               {job.constraints.length > 0 ? <th>Bedingungen</th> : null}
               {metrics.map((metric) => (
                 <th key={metric}>{metricLabel(metric)}</th>
@@ -828,6 +855,15 @@ function JobDetail({
                 </td>
                 <td>{valuesText(candidate)}</td>
                 <td>{candidate.score}</td>
+                {job.split ? (
+                  <td>
+                    {candidate.validation_error
+                      ? candidate.validation_error
+                      : candidate.validation_score === null
+                        ? "–"
+                        : `${candidate.validation_score}${candidate.validation_valid ? "" : " · ungültig"}`}
+                  </td>
+                ) : null}
                 {job.constraints.length > 0 ? (
                   <td>
                     {candidate.constraints
@@ -865,6 +901,39 @@ function JobDetail({
       ) : (
         <p className="builder-note">Noch keine Ergebnisse.</p>
       )}
+      {job.split && job.status === "done" ? (
+        job.oos ? (
+          <div className="optimizer-holdout">
+            <h2>Holdout</h2>
+            {job.oos.error ? (
+              <p className="builder-message">{job.oos.error}</p>
+            ) : (
+              <p>
+                {metrics
+                  .map(
+                    (metric) =>
+                      `${metricLabel(metric)} ${metricText(metric, job.oos?.metrics?.[metric])}`,
+                  )
+                  .join(" · ")}
+              </p>
+            )}
+            <p className="builder-note">
+              Gespeichert für den empfohlenen Kandidaten, {job.split.test_bars} Test-Bars ab{" "}
+              {day(job.split.test_start)}. Train und Validation waren nur Warmup.
+            </p>
+          </div>
+        ) : recommended?.basis === "validation" ? (
+          <div className="optimizer-holdout">
+            <button type="button" disabled={busy} onClick={onHoldout}>
+              Holdout prüfen
+            </button>
+            <p className="builder-note">
+              Wertet nur den empfohlenen Kandidaten auf den letzten {job.split.test_bars} Tagesbars
+              aus und speichert das Ergebnis. Die anderen Kandidaten bleiben gesperrt.
+            </p>
+          </div>
+        ) : null
+      ) : null}
     </section>
   );
 }

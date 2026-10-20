@@ -16,6 +16,7 @@ from app.infrastructure.storage.schema import (
     SCHEMA_SQL,
     SCHEMA_VERSION,
     SERIES_UPDATES_SQL,
+    SPLIT_SQL,
 )
 
 
@@ -57,6 +58,7 @@ _BLOCKS = (
     (6, RUN_SOURCE_SQL),
     (7, LIBRARY_SQL),
     (8, OPTIMIZER_SQL),
+    (9, SPLIT_SQL),
 )
 
 

@@ -204,6 +204,8 @@ def test_minimize_reverses_the_ranking(tmp_path) -> None:
     profits = [Decimal(c["metrics"]["net_profit"]) for c in job["top"]]
     assert profits == sorted(profits)
     assert job["data_mode"] == "full"
+    assert job["split"] is None
+    assert job["recommendation"]["basis"] == "plateau"
 
 
 def test_worker_processes_match_the_inline_result(tmp_path) -> None:
@@ -345,10 +347,14 @@ def test_objective_and_constraints_rank_and_recommend(tmp_path) -> None:
         assert item["constraints"] == ["satisfied" if trades >= 1 else "violated"]
     assert job["valid_candidates"] >= 1
     recommended = job["recommendation"]
+    assert recommended["basis"] == "validation"
     assert recommended["candidate"] in [
         item["candidate"] for item in top if item["valid"]
     ]
-    assert 0 <= recommended["neighbours"] <= 2
+    assert all(item["validation_metrics"] is not None for item in top)
+    assert job["split"]["train_bars"] == 6
+    assert job["split"]["validation_bars"] == 2
+    assert job["split"]["test_bars"] == 2
     assert json.loads(stored.config)["objective"][0]["weight"] == "2"
 
 
@@ -392,6 +398,30 @@ def test_bad_objectives_and_constraints_are_rejected(tmp_path) -> None:
     assert "positive" in answers[1].text
     assert "once" in answers[3].text
     assert "at most one bound" in answers[4].text
+
+
+def test_holdout_opens_once_for_the_recommendation(tmp_path) -> None:
+    with _client(tmp_path) as client:
+        strategy_id = _strategy(client)
+        started = client.post("/optimizations", json=_grid(strategy_id)).json()
+        job = _finished(client, started["job_id"])
+        early = client.post(f"/optimizations/{job['job_id']}/holdout")
+        assert early.status_code == 200, early.text
+        again = client.post(f"/optimizations/{job['job_id']}/holdout").json()
+        full = client.post(
+            "/optimizations", json=_grid(strategy_id, data_mode="full")
+        ).json()
+        full_job = _finished(client, full["job_id"])
+        blocked = client.post(f"/optimizations/{full_job['job_id']}/holdout")
+
+    opened = early.json()
+    assert opened["oos"]["candidate"] == job["recommendation"]["candidate"]
+    assert opened["oos"]["error"] is None
+    assert "net_profit" in opened["oos"]["metrics"]
+    assert again["oos"] == opened["oos"]
+    assert blocked.status_code == 422
+    assert "no locked holdout" in blocked.text
+    assert datetime.fromisoformat(job["split"]["test_start"]) == _day(9)
 
 
 def test_unfinished_jobs_fail_after_a_restart(tmp_path) -> None:

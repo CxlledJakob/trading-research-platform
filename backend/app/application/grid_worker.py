@@ -40,6 +40,7 @@ class Plan:
     space: ParameterSpace
     sizer: Sizer
     costs: CostProfile
+    section: int = 0
 
 
 _plan: Plan | None = None
@@ -62,6 +63,7 @@ def evaluate(plan: Plan, candidate: int, values: ParameterSet) -> StoredCandidat
     parameters = json.dumps(values_json(values), sort_keys=True)
     try:
         strategy = IrStrategy(loads(plan.program), plan.space, values)
+        measured = plan.daily[plan.section :]
         result = run_backtest(
             plan.asset,
             plan.daily,
@@ -70,9 +72,10 @@ def evaluate(plan: Plan, candidate: int, values: ParameterSet) -> StoredCandidat
             intraday=plan.intraday,
             strategy_version=strategy.version,
             sizer=plan.sizer,
+            trade_from=None if plan.section == 0 else measured[0].timestamp,
         )
-        report = build_report(result, plan.daily)
-        metrics = run_metrics(result, report, plan.daily, plan.asset.asset_type)
+        report = build_report(result, measured)
+        metrics = run_metrics(result, report, measured, plan.asset.asset_type)
     except Exception as exc:
         message = str(exc) or type(exc).__name__
         return StoredCandidate(candidate, parameters, None, message)

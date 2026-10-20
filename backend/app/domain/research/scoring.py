@@ -51,9 +51,14 @@ class Scored:
 
 @dataclass(frozen=True, slots=True)
 class Recommendation:
+    """``basis`` is ``plateau`` for a full-period run and ``validation`` when
+    the middle 20 % selected the candidate."""
+
     candidate: int
-    stability: Decimal
-    neighbours: int
+    stability: Decimal | None = None
+    neighbours: int | None = None
+    basis: str = "plateau"
+    validation_score: Decimal | None = None
 
 
 def percentile_ranks(
@@ -139,6 +144,29 @@ def recommend(
         stability = sum(scores, Decimal(0)) / len(scores)
         if best is None or stability > best.stability:
             best = Recommendation(item.candidate, stability, len(found))
+    return best
+
+
+def recommend_validation(
+    top: Sequence[Scored], validation: Mapping[int, Scored]
+) -> Recommendation | None:
+    """The train-valid candidate of ``top`` with the best validation score.
+
+    ``top`` is in train rank order. A candidate without a validation result,
+    or one that breaks a constraint there, is skipped. A tie keeps the better
+    train rank.
+    """
+    best: Recommendation | None = None
+    for item in top:
+        checked = validation.get(item.candidate)
+        if not item.valid or checked is None or not checked.valid:
+            continue
+        if best is None or (
+            best.validation_score is not None and checked.score > best.validation_score
+        ):
+            best = Recommendation(
+                item.candidate, basis="validation", validation_score=checked.score
+            )
     return best
 
 

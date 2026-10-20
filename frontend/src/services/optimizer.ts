@@ -50,6 +50,7 @@ export type GridPreview = {
   daily_bars: number;
   holdout_start: string | null;
   grid_size: number;
+  split: SplitInfo | null;
   algorithm: Algorithm;
   requested_algorithm: Algorithm;
 };
@@ -62,12 +63,34 @@ export type Candidate = {
   score: string;
   constraints: ConstraintStatus[];
   valid: boolean;
+  validation_metrics: Record<string, string | null> | null;
+  validation_error: string | null;
+  validation_score: string | null;
+  validation_valid: boolean | null;
 };
 
 export type Recommendation = {
   candidate: number;
-  stability: string;
-  neighbours: number;
+  basis: "validation" | "plateau";
+  stability: string | null;
+  neighbours: number | null;
+  validation_score: string | null;
+};
+
+export type SplitInfo = {
+  train_bars: number;
+  validation_bars: number;
+  test_bars: number;
+  validation_start: string;
+  validation_end: string;
+  test_start: string;
+  test_end: string;
+};
+
+export type HoldoutResult = {
+  candidate: number;
+  metrics: Record<string, string | null> | null;
+  error: string | null;
 };
 
 export type GridJob = {
@@ -97,6 +120,8 @@ export type GridJob = {
   grid_size: number | null;
   seed: number | null;
   random_seed: boolean;
+  split: SplitInfo | null;
+  oos: HoldoutResult | null;
 };
 
 export function checkGrid(body: GridRequest): Promise<GridPreview> {
@@ -113,6 +138,10 @@ export function listGrids(): Promise<GridJob[]> {
 
 export function getGrid(jobId: string): Promise<GridJob> {
   return apiGet(`/optimizations/${encodeURIComponent(jobId)}`);
+}
+
+export function openHoldout(jobId: string): Promise<GridJob> {
+  return apiPost(`/optimizations/${encodeURIComponent(jobId)}/holdout`, {});
 }
 
 export function backtestCandidate(jobId: string, candidate: number): Promise<RunDetail> {

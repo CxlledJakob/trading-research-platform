@@ -1,6 +1,6 @@
 """SQLite schema for asset master data, provider mappings, and update state."""
 
-SCHEMA_VERSION = 8
+SCHEMA_VERSION = 9
 
 SCHEMA_SQL = """
 CREATE TABLE assets (
@@ -234,6 +234,14 @@ CREATE TABLE optimizer_candidates (
     error TEXT,
     PRIMARY KEY (job_id, candidate)
 );
+"""
+
+SPLIT_SQL = """
+ALTER TABLE optimizer_candidates ADD COLUMN validation_metrics TEXT;
+ALTER TABLE optimizer_candidates ADD COLUMN validation_error TEXT;
+ALTER TABLE optimizer_jobs ADD COLUMN oos_candidate INTEGER;
+ALTER TABLE optimizer_jobs ADD COLUMN oos_metrics TEXT;
+ALTER TABLE optimizer_jobs ADD COLUMN oos_error TEXT;
 """
 
 ALERTS_SQL = """
