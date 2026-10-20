@@ -13,6 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.application.alerts import AlertSnapshot, ConditionInput
 from app.application.builder import BuilderCheck, ParameterInput
+from app.application.library import LibraryOverview, StrategyView, VersionView
 from app.application.manual import BookView, PositionView, RateView
 from app.application.overview import Overview, SettingsView, UpdateReport
 from app.application.research import (
@@ -135,6 +136,103 @@ def builder_check_response(result: BuilderCheck) -> BuilderCheckResponse:
     )
 
 
+class NewStrategyRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str
+    program: dict[str, Any]
+    parameters: list[BuilderParameterRequest] = Field(default_factory=list)
+    notes: str = ""
+
+
+class NewVersionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    program: dict[str, Any]
+    parameters: list[BuilderParameterRequest] = Field(default_factory=list)
+    notes: str = ""
+
+
+class CloneRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    version: int
+    name: str
+
+
+class BuilderParameterResponse(BaseModel):
+    name: str
+    kind: str
+    default: str
+    minimum: str | None
+    maximum: str | None
+    step: str | None
+    optimizer_enabled: bool
+
+
+class VersionResponse(BaseModel):
+    version: int
+    program: dict[str, Any]
+    parameters: list[BuilderParameterResponse]
+    notes: str
+    created_at: datetime
+
+
+class LibraryStrategyResponse(BaseModel):
+    strategy_id: str
+    name: str
+    kind: str
+    archived: bool
+    created_at: datetime
+    latest_version: int
+    versions: list[VersionResponse]
+
+
+class LibraryResponse(BaseModel):
+    python: list[StrategyResponse]
+    strategies: list[LibraryStrategyResponse]
+
+
+def library_strategy_response(view: StrategyView) -> LibraryStrategyResponse:
+    return LibraryStrategyResponse(
+        strategy_id=view.strategy_id,
+        name=view.name,
+        kind=view.kind.value,
+        archived=view.archived,
+        created_at=view.created_at,
+        latest_version=view.latest_version,
+        versions=[_version_response(version) for version in view.versions],
+    )
+
+
+def library_response(overview: LibraryOverview) -> LibraryResponse:
+    return LibraryResponse(
+        python=[strategy_response(info) for info in overview.python],
+        strategies=[library_strategy_response(view) for view in overview.strategies],
+    )
+
+
+def _version_response(view: VersionView) -> VersionResponse:
+    return VersionResponse(
+        version=view.version,
+        program=view.program,
+        parameters=[
+            BuilderParameterResponse(
+                name=p.name,
+                kind=p.kind,
+                default=p.default,
+                minimum=p.minimum,
+                maximum=p.maximum,
+                step=p.step,
+                optimizer_enabled=p.optimizer_enabled,
+            )
+            for p in view.parameters
+        ],
+        notes=view.notes,
+        created_at=view.created_at,
+    )
+
+
 class BacktestRequest(BaseModel):
     """Run one registered strategy or a builder program on daily bars."""
 
@@ -149,6 +247,8 @@ class BacktestRequest(BaseModel):
     end: datetime | None = None
     program: dict[str, Any] | None = None
     builder_parameters: list[BuilderParameterRequest] = Field(default_factory=list)
+    library_strategy_id: str | None = None
+    library_version: int | None = None
 
     def to_input(self) -> BacktestInput:
         parameters = self.parameters
@@ -186,6 +286,8 @@ class BacktestRequest(BaseModel):
             end=self.end,
             program=self.program,
             builder_parameters=tuple(p.to_input() for p in self.builder_parameters),
+            library_strategy_id=self.library_strategy_id,
+            library_version=self.library_version,
         )
 
 
@@ -348,6 +450,8 @@ class RunSummaryResponse(BaseModel):
     csv_equity: str
     created_at: datetime
     strategy_source: str | None = None
+    library_strategy_id: str | None = None
+    library_version: int | None = None
 
 
 class JournalRowResponse(BaseModel):
@@ -539,6 +643,8 @@ def run_summary_response(summary: RunSummary) -> RunSummaryResponse:
         csv_equity=summary.csv_equity,
         created_at=summary.created_at,
         strategy_source=summary.strategy_source,
+        library_strategy_id=summary.library_strategy_id,
+        library_version=summary.library_version,
     )
 
 

@@ -35,6 +35,8 @@ export type RunSummary = {
   strategy_name: string;
   strategy_version: string;
   strategy_source: string | null;
+  library_strategy_id: string | null;
+  library_version: number | null;
   protection_stop: string | null;
   protection_target: string | null;
   protection_trail: string | null;

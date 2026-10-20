@@ -1,6 +1,6 @@
 """SQLite schema for asset master data, provider mappings, and update state."""
 
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 
 SCHEMA_SQL = """
 CREATE TABLE assets (
@@ -181,6 +181,29 @@ VALUES ('portfolio', '10000'), ('paper', '10000');
 
 RUN_SOURCE_SQL = """
 ALTER TABLE backtest_runs ADD COLUMN strategy_source TEXT;
+"""
+
+LIBRARY_SQL = """
+CREATE TABLE strategies (
+    strategy_id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('python', 'builder')),
+    archived INTEGER NOT NULL CHECK (archived IN (0, 1)),
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE strategy_versions (
+    strategy_id TEXT NOT NULL REFERENCES strategies (strategy_id),
+    version INTEGER NOT NULL CHECK (version >= 1),
+    source TEXT NOT NULL,
+    parameters TEXT NOT NULL,
+    notes TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (strategy_id, version)
+);
+
+ALTER TABLE backtest_runs ADD COLUMN library_strategy_id TEXT;
+ALTER TABLE backtest_runs ADD COLUMN library_version INTEGER;
 """
 
 ALERTS_SQL = """

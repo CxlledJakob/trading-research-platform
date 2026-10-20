@@ -14,6 +14,7 @@ import {
   type RunSummary,
   type StrategyInfo,
 } from "../../services/backtests";
+import { listLibrary } from "../../services/library";
 import { getAnalysis, getBars, listAssets, type AssetSummary } from "../../services/market";
 import { formatChange, formatMoney, formatMove, formatRounded } from "../watchlist/watchlistView";
 import { buildChartModel, type ChartModel } from "../chart/chartData";
@@ -53,6 +54,23 @@ export function BacktestPage() {
   const [busy, setBusy] = useState(false);
   const [search] = useSearchParams();
   const requestedRun = search.get("run");
+  const [libraryNames, setLibraryNames] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    let active = true;
+    listLibrary(true)
+      .then((overview) => {
+        if (active) {
+          setLibraryNames(
+            Object.fromEntries(overview.strategies.map((item) => [item.strategy_id, item.name])),
+          );
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [runs]);
 
   useEffect(() => {
     if (requestedRun) {
@@ -360,14 +378,22 @@ export function BacktestPage() {
           <option value="">Lauf wählen</option>
           {runs.map((run) => (
             <option key={run.run_id} value={run.run_id}>
-              {runLabel(run, assets)}
+              {runLabel(run, assets, libraryNames)}
             </option>
           ))}
         </select>
       </label>
 
       {message ? <p className="backtest-message">{message}</p> : null}
-      {detail ? <Result detail={detail} model={model} markers={markers} lines={lines} /> : null}
+      {detail ? (
+        <Result
+          detail={detail}
+          model={model}
+          markers={markers}
+          lines={lines}
+          libraryNames={libraryNames}
+        />
+      ) : null}
     </section>
   );
 }
@@ -377,11 +403,13 @@ function Result({
   model,
   markers,
   lines,
+  libraryNames,
 }: {
   detail: RunDetail;
   model: ChartModel | null;
   markers: ReturnType<typeof tradeMarkers>;
   lines: ReturnType<typeof protectionLines>;
+  libraryNames: Record<string, string>;
 }) {
   const run = detail.run;
   const metrics = run.metrics;
@@ -400,7 +428,7 @@ function Result({
         <Metric label="Drawdown %" value={formatMove(metrics.max_drawdown_fraction)} />
       </dl>
       <p className="backtest-note">
-        {lineText(run)}
+        {lineText(run, libraryNames)}
         {run.closed_at_end ? " Die offene Position wurde am letzten Tag geschlossen." : ""}
       </p>
       {run.strategy_source ? (
@@ -498,20 +526,32 @@ function MoneyField({
   );
 }
 
-function lineText(run: RunSummary): string {
+function strategyLabel(run: RunSummary, libraryNames: Record<string, string>): string {
+  if (run.library_strategy_id && run.library_version !== null) {
+    const name = libraryNames[run.library_strategy_id] ?? "Bibliothek";
+    return `${name} v${run.library_version}`;
+  }
+  return STRATEGIES[run.strategy_name] ?? run.strategy_name;
+}
+
+function lineText(run: RunSummary, libraryNames: Record<string, string>): string {
   const parts = [
     run.protection_stop ? `Stop ${formatMoney(run.protection_stop, run.metrics.currency)}` : "",
     run.protection_target ? `Ziel ${formatMoney(run.protection_target, run.metrics.currency)}` : "",
     run.protection_trail ? `Trail ${run.protection_trail}` : "",
   ].filter(Boolean);
-  const strategy = STRATEGIES[run.strategy_name] ?? run.strategy_name;
+  const strategy = strategyLabel(run, libraryNames);
   return parts.length === 0 ? `${strategy}.` : `${strategy}. ${parts.join(", ")}.`;
 }
 
-function runLabel(run: RunSummary, assets: AssetSummary[]): string {
+function runLabel(
+  run: RunSummary,
+  assets: AssetSummary[],
+  libraryNames: Record<string, string>,
+): string {
   const symbol = assets.find((asset) => asset.asset_id === run.asset_id)?.symbol ?? run.asset_id;
   const when = run.created_at.slice(0, 16).replace("T", " ");
-  return `${when} UTC · ${symbol} · ${STRATEGIES[run.strategy_name] ?? run.strategy_name} · ${formatMoney(run.metrics.net_profit, run.metrics.currency)}`;
+  return `${when} UTC · ${symbol} · ${strategyLabel(run, libraryNames)} · ${formatMoney(run.metrics.net_profit, run.metrics.currency)}`;
 }
 
 function prettySource(source: string): string {

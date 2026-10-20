@@ -73,12 +73,12 @@ class BuiltProgram:
 def check(program: Any, parameters: tuple[ParameterInput, ...]) -> BuilderCheck:
     """All problems of a program and its parameters, with paths."""
     parsed, found = _parse(program)
-    space, space_problems = _space(parameters)
+    built, space_problems = _space(parameters)
     found = found + space_problems
     if parsed is None:
         return BuilderCheck(None, found)
-    if space is not None:
-        found = found + problems(parsed, space)
+    if built is not None:
+        found = found + problems(parsed, built)
     return BuilderCheck(dumps(parsed), found)
 
 
@@ -90,12 +90,53 @@ def build(program: Any, parameters: tuple[ParameterInput, ...]) -> BuiltProgram:
             "; ".join(f"{p.path}: {p.message}" for p in checked.problems)
         )
     parsed = loads(checked.text or "")
-    space, _ = _space(parameters)
-    if space is None:
-        raise InvalidRequest("parameters are invalid")
-    values = space.defaults()
-    strategy = IrStrategy(parsed, space, values)
+    built = space(parameters)
+    values = built.defaults()
+    strategy = IrStrategy(parsed, built, values)
     return BuiltProgram(strategy, source(parsed, values))
+
+
+def space(parameters: tuple[ParameterInput, ...]) -> ParameterSpace:
+    """The parameter space of valid definitions."""
+    built, found = _space(parameters)
+    if built is None:
+        raise InvalidRequest("; ".join(f"{p.path}: {p.message}" for p in found))
+    return built
+
+
+def parameter_text(parameters: tuple[ParameterInput, ...]) -> str:
+    """Canonical JSON of the definitions, in their given order."""
+    return json.dumps(
+        [
+            {
+                "default": p.default,
+                "kind": p.kind,
+                "maximum": p.maximum,
+                "minimum": p.minimum,
+                "name": p.name,
+                "optimizer_enabled": p.optimizer_enabled,
+                "step": p.step,
+            }
+            for p in parameters
+        ],
+        separators=(",", ":"),
+        ensure_ascii=False,
+    )
+
+
+def parameter_inputs(text: str) -> tuple[ParameterInput, ...]:
+    return tuple(
+        ParameterInput(
+            item["name"],
+            item["kind"],
+            item["default"],
+            item["minimum"],
+            item["maximum"],
+            item["step"],
+            item["optimizer_enabled"],
+        )
+        for item in json.loads(text)
+    )
 
 
 def source(program: Program, values: ParameterSet) -> str:

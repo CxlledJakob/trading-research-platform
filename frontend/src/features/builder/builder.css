@@ -46,10 +46,135 @@
   align-items: start;
 }
 
+.builder-layout.with-library {
+  grid-template-columns: 17rem minmax(0, 1fr) 26rem;
+}
+
+@media (max-width: 1400px) {
+  .builder-layout.with-library {
+    grid-template-columns: 17rem minmax(0, 1fr);
+  }
+
+  .builder-layout.with-library .builder-side {
+    grid-column: 2;
+  }
+}
+
 @media (max-width: 1100px) {
-  .builder-layout {
+  .builder-layout,
+  .builder-layout.with-library {
     grid-template-columns: minmax(0, 1fr);
   }
+
+  .builder-layout.with-library .builder-side {
+    grid-column: auto;
+  }
+}
+
+.builder-origin {
+  margin: 4px 0 0;
+  font-weight: 600;
+}
+
+.builder-origin.dirty {
+  color: #c9a227;
+}
+
+.library-panel {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  padding: 4px 12px 12px;
+}
+
+.library-panel h3 {
+  margin: 16px 0 4px;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.library-archived {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.library-list,
+.library-python,
+.library-versions {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+
+.library-list > li {
+  border-top: 1px solid var(--line);
+  padding: 8px 0;
+}
+
+.library-list > li.current > .library-row .library-name {
+  color: var(--accent);
+}
+
+.library-list > li.archived {
+  opacity: 0.6;
+}
+
+.library-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+
+.builder-page .library-name {
+  border: none;
+  background: none;
+  padding: 0;
+  text-align: left;
+  font-weight: 600;
+}
+
+.library-meta,
+.library-notes {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.library-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.builder-page .library-actions button,
+.builder-page .library-versions button {
+  padding: 1px 6px;
+  font-size: 0.75rem;
+}
+
+.library-versions li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  align-items: center;
+  padding: 4px 0 4px 10px;
+  border-left: 2px solid var(--line);
+  font-size: 0.8rem;
+}
+
+.library-versions li.current {
+  border-left-color: var(--accent);
+}
+
+.library-python li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px 0;
+  font-size: 0.85rem;
 }
 
 .builder-page h2 {

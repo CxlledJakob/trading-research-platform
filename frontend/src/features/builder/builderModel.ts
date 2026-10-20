@@ -10,12 +10,22 @@ import {
   type StatementNode,
   type ValueNode,
 } from "../../services/builder";
+import type { SavedVersion } from "../../services/library";
 
 export const DRAFT_KEY = "trp.builder.draft.v1";
+export const ORIGIN_KEY = "trp.builder.origin.v1";
 
 export type Draft = {
   program: ProgramNode;
   parameters: BuilderParameter[];
+};
+
+/** The saved version a draft was opened from, and whether it changed since. */
+export type Origin = {
+  strategyId: string;
+  name: string;
+  version: number;
+  dirty: boolean;
 };
 
 export type TestRunForm = {
@@ -281,8 +291,69 @@ export function saveDraft(storage: Pick<Storage, "setItem">, draft: Draft): void
   storage.setItem(DRAFT_KEY, JSON.stringify(draft));
 }
 
-export function testRunBody(draft: Draft, form: TestRunForm): unknown {
+export function loadOrigin(storage: Pick<Storage, "getItem">): Origin | null {
+  const text = storage.getItem(ORIGIN_KEY);
+  if (!text) {
+    return null;
+  }
+  try {
+    const data: unknown = JSON.parse(text);
+    if (
+      isRecord(data) &&
+      typeof data.strategyId === "string" &&
+      typeof data.name === "string" &&
+      typeof data.version === "number"
+    ) {
+      return {
+        strategyId: data.strategyId,
+        name: data.name,
+        version: data.version,
+        dirty: data.dirty === true,
+      };
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+export function saveOrigin(storage: Pick<Storage, "setItem" | "removeItem">, origin: Origin | null): void {
+  if (origin === null) {
+    storage.removeItem(ORIGIN_KEY);
+  } else {
+    storage.setItem(ORIGIN_KEY, JSON.stringify(origin));
+  }
+}
+
+export function draftFromVersion(version: SavedVersion): Draft {
+  return {
+    program: version.program,
+    parameters: version.parameters.map((parameter) => ({
+      name: parameter.name,
+      kind: parameter.kind,
+      default: parameter.default,
+      minimum: parameter.minimum ?? "",
+      maximum: parameter.maximum ?? "",
+      step: parameter.step ?? "",
+      optimizer_enabled: parameter.optimizer_enabled,
+    })),
+  };
+}
+
+export function originLabel(origin: Origin | null): string {
+  if (origin === null) {
+    return "Entwurf · nicht gespeichert";
+  }
+  const label = `${origin.name} v${origin.version}`;
+  return origin.dirty ? `${label} · geändert` : label;
+}
+
+export function testRunBody(draft: Draft, form: TestRunForm, origin: Origin | null = null): unknown {
   const value = form.sizingValue.trim() || null;
+  const source =
+    origin !== null && !origin.dirty
+      ? { library_strategy_id: origin.strategyId, library_version: origin.version }
+      : { program: draft.program, builder_parameters: parameterBodies(draft.parameters) };
   return {
     asset_id: form.assetId,
     strategy: "builder",
@@ -298,8 +369,7 @@ export function testRunBody(draft: Draft, form: TestRunForm): unknown {
     costs: { preset: form.costPreset },
     start: form.start ? `${form.start}T00:00:00Z` : null,
     end: form.end ? `${form.end}T23:59:59Z` : null,
-    program: draft.program,
-    builder_parameters: parameterBodies(draft.parameters),
+    ...source,
   };
 }
 

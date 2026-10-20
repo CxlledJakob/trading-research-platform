@@ -19,6 +19,7 @@ from app.application.builder import (
 )
 from app.application.builder import build as build_program
 from app.application.errors import InvalidRequest, NotFound
+from app.application.library import Library
 from app.application.strategies import (
     BuiltStrategy,
     CostInput,
@@ -98,7 +99,8 @@ class BacktestInput:
     """A request to run one registered strategy on stored daily bars.
 
     A builder run carries its program as IR JSON and its parameter
-    definitions; the sizing then has no stop.
+    definitions, or names a saved library version instead; the sizing then
+    has no stop.
     """
 
     asset_id: str
@@ -110,6 +112,8 @@ class BacktestInput:
     end: datetime | None
     program: object | None = None
     builder_parameters: tuple[ParameterInput, ...] = ()
+    library_strategy_id: str | None = None
+    library_version: int | None = None
 
 
 class Research:
@@ -193,14 +197,31 @@ class Research:
             raise NotFound("no bars")
         return analyze_bars(series.bars)
 
+    def _builder_program(
+        self, request: BacktestInput
+    ) -> tuple[object, tuple[ParameterInput, ...]]:
+        strategy_id, version = request.library_strategy_id, request.library_version
+        if strategy_id is None and version is None:
+            if request.program is None:
+                raise InvalidRequest("a builder run needs a program")
+            return request.program, request.builder_parameters
+        if strategy_id is None or version is None:
+            raise InvalidRequest("a library run needs the strategy and the version")
+        if request.program is not None or request.builder_parameters:
+            raise InvalidRequest("a library run takes its program from the version")
+        saved = Library(self._storage).program(strategy_id, version)
+        return saved.program, saved.parameters
+
     def run_backtest(self, request: BacktestInput) -> StoredRun:
         asset = self._asset(request.asset_id)
         sizer: Sizer | None = None
         built: BuiltStrategy | None = None
         program: BuiltProgram | None = None
+        library = (request.library_strategy_id, request.library_version)
+        if library != (None, None) and request.strategy != BUILDER:
+            raise InvalidRequest("only builder runs name a library version")
         if request.strategy == BUILDER:
-            if request.program is None:
-                raise InvalidRequest("a builder run needs a program")
+            program_json, definitions = self._builder_program(request)
             data = request.sizing
             sizer = builder_sizer(
                 data.method,
@@ -211,7 +232,7 @@ class Research:
                 data.stop,
                 asset.currency,
             )
-            program = build_program(request.program, request.builder_parameters)
+            program = build_program(program_json, definitions)
             sizing: Sizing | Sizer = sizer
             strategy: Strategy = program.strategy
             version = program.strategy.version
@@ -280,6 +301,8 @@ class Research:
             csv_equity=_relative(exported.equity, self._storage.root),
             created_at=datetime.now(timezone.utc),
             strategy_source=None if program is None else program.source,
+            library_strategy_id=request.library_strategy_id,
+            library_version=request.library_version,
         )
         stored = StoredRun(summary, report.journal, report.equity, result.rejections)
         self._storage.runs.insert(stored)

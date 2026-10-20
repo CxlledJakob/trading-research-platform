@@ -32,9 +32,14 @@ from app.api.dto import (
     BarSeriesResponse,
     BuilderCheckRequest,
     BuilderCheckResponse,
+    CloneRequest,
     CostProfileResponse,
     DashboardResponse,
     HealthResponse,
+    LibraryResponse,
+    LibraryStrategyResponse,
+    NewStrategyRequest,
+    NewVersionRequest,
     RateRequest,
     RateResponse,
     RunDetailResponse,
@@ -54,6 +59,8 @@ from app.api.dto import (
     builder_check_response,
     cost_response,
     dashboard_response,
+    library_response,
+    library_strategy_response,
     rate_response,
     run_detail_response,
     run_summary_response,
@@ -65,6 +72,7 @@ from app.api.dto import (
 from app.application import builder
 from app.application.alerts import AlertBook
 from app.application.errors import InvalidRequest, NotFound
+from app.application.library import Library
 from app.application.manual import ManualBooks
 from app.application.overview import Workspace
 from app.application.research import Research
@@ -167,6 +175,59 @@ def _router() -> APIRouter:
     @router.get("/builder/catalog")
     def builder_catalog() -> dict[str, Any]:
         return builder.catalog()
+
+    @router.get("/library", response_model=LibraryResponse)
+    def list_library(
+        archived: bool = False, library: Library = Depends(_library)
+    ) -> LibraryResponse:
+        return library_response(library.overview(archived=archived))
+
+    @router.post("/library", response_model=LibraryStrategyResponse)
+    def create_library_strategy(
+        body: NewStrategyRequest, library: Library = Depends(_library)
+    ) -> LibraryStrategyResponse:
+        parameters = tuple(p.to_input() for p in body.parameters)
+        created = library.create(body.name, body.program, parameters, body.notes)
+        return library_strategy_response(created)
+
+    @router.get("/library/{strategy_id}", response_model=LibraryStrategyResponse)
+    def get_library_strategy(
+        strategy_id: str, library: Library = Depends(_library)
+    ) -> LibraryStrategyResponse:
+        return library_strategy_response(library.get(strategy_id))
+
+    @router.post(
+        "/library/{strategy_id}/versions", response_model=LibraryStrategyResponse
+    )
+    def add_library_version(
+        strategy_id: str, body: NewVersionRequest, library: Library = Depends(_library)
+    ) -> LibraryStrategyResponse:
+        parameters = tuple(p.to_input() for p in body.parameters)
+        saved = library.add_version(strategy_id, body.program, parameters, body.notes)
+        return library_strategy_response(saved)
+
+    @router.post("/library/{strategy_id}/clone", response_model=LibraryStrategyResponse)
+    def clone_library_strategy(
+        strategy_id: str, body: CloneRequest, library: Library = Depends(_library)
+    ) -> LibraryStrategyResponse:
+        cloned = library.clone(strategy_id, body.version, body.name)
+        return library_strategy_response(cloned)
+
+    @router.post(
+        "/library/{strategy_id}/archive", response_model=LibraryStrategyResponse
+    )
+    def archive_library_strategy(
+        strategy_id: str, library: Library = Depends(_library)
+    ) -> LibraryStrategyResponse:
+        return library_strategy_response(library.set_archived(strategy_id, True))
+
+    @router.post(
+        "/library/{strategy_id}/restore", response_model=LibraryStrategyResponse
+    )
+    def restore_library_strategy(
+        strategy_id: str, library: Library = Depends(_library)
+    ) -> LibraryStrategyResponse:
+        return library_strategy_response(library.set_archived(strategy_id, False))
 
     @router.post("/builder/check", response_model=BuilderCheckResponse)
     def builder_check(body: BuilderCheckRequest) -> BuilderCheckResponse:
@@ -302,6 +363,10 @@ class _OneDatabaseUser:
 
 def _research(request: Request) -> Research:
     return Research(request.app.state.storage)
+
+
+def _library(request: Request) -> Library:
+    return Library(request.app.state.storage)
 
 
 def _books(request: Request) -> ManualBooks:

@@ -2,8 +2,12 @@ import { describe, expect, it } from "vitest";
 
 import {
   DRAFT_KEY,
+  draftFromVersion,
   exportDraft,
   loadDraft,
+  loadOrigin,
+  originLabel,
+  saveOrigin,
   moveAt,
   newParameter,
   newValue,
@@ -22,6 +26,7 @@ function memory(): Storage {
   return {
     getItem: (key: string) => items.get(key) ?? null,
     setItem: (key: string, value: string) => void items.set(key, value),
+    removeItem: (key: string) => void items.delete(key),
   } as Storage;
 }
 
@@ -88,6 +93,71 @@ describe("builder model", () => {
     expect(moveAt(["a", "b"], 0, -1)).toEqual(["a", "b"]);
     const first = newParameter([]);
     expect(newParameter([first]).name).not.toBe(first.name);
+  });
+
+  it("keeps the origin of a draft and labels it", () => {
+    const storage = memory();
+    expect(loadOrigin(storage)).toBeNull();
+    const origin = { strategyId: "s-1", name: "Schwelle", version: 2, dirty: false };
+    saveOrigin(storage, origin);
+    expect(loadOrigin(storage)).toEqual(origin);
+    expect(originLabel(origin)).toBe("Schwelle v2");
+    expect(originLabel({ ...origin, dirty: true })).toBe("Schwelle v2 · geändert");
+    expect(originLabel(null)).toBe("Entwurf · nicht gespeichert");
+    saveOrigin(storage, null);
+    expect(loadOrigin(storage)).toBeNull();
+  });
+
+  it("opens a saved version as a draft", () => {
+    const draft = draftFromVersion({
+      version: 1,
+      program: starterDraft().program,
+      parameters: [
+        {
+          name: "aktiv",
+          kind: "boolean",
+          default: "true",
+          minimum: null,
+          maximum: null,
+          step: null,
+          optimizer_enabled: false,
+        },
+      ],
+      notes: "",
+      created_at: "2026-10-20T10:00:00Z",
+    });
+    expect(draft.parameters[0]).toEqual({
+      name: "aktiv",
+      kind: "boolean",
+      default: "true",
+      minimum: "",
+      maximum: "",
+      step: "",
+      optimizer_enabled: false,
+    });
+  });
+
+  it("names the saved version of an unchanged draft in the run", () => {
+    const form: TestRunForm = {
+      assetId: "asset-sie",
+      sizingMethod: "fixed_units",
+      sizingValue: "1",
+      compounding: true,
+      costPreset: "zero",
+      start: "",
+      end: "",
+    };
+    const origin = { strategyId: "s-1", name: "Schwelle", version: 2, dirty: false };
+    const saved = testRunBody(starterDraft(), form, origin) as Record<string, unknown>;
+    expect(saved.library_strategy_id).toBe("s-1");
+    expect(saved.library_version).toBe(2);
+    expect(saved.program).toBeUndefined();
+    const changed = testRunBody(starterDraft(), form, { ...origin, dirty: true }) as Record<
+      string,
+      unknown
+    >;
+    expect(changed.library_strategy_id).toBeUndefined();
+    expect(changed.program).toEqual(starterDraft().program);
   });
 
   it("sends a builder run without a sizing stop", () => {

@@ -19,9 +19,21 @@ import {
   type StatementNode,
   type ValueNode,
 } from "../../services/builder";
+import {
+  addVersion,
+  createStrategy,
+  type LibraryStrategy,
+  type SavedVersion,
+} from "../../services/library";
 import { listAssets, type AssetSummary } from "../../services/market";
+import { LibraryPanel } from "./LibraryPanel";
 import {
   booleanParameters,
+  draftFromVersion,
+  loadOrigin,
+  originLabel,
+  saveOrigin,
+  type Origin,
   exportDraft,
   indicatorArgs,
   integerParameters,
@@ -137,11 +149,18 @@ export function BuilderPage() {
   const [form, setForm] = useState<TestRunForm>(emptyRun);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const [origin, setOrigin] = useState<Origin | null>(() => loadOrigin(window.localStorage));
+  const [libraryOpen, setLibraryOpen] = useState(true);
+  const [libraryRefresh, setLibraryRefresh] = useState(0);
   const fileInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     saveDraft(window.localStorage, draft);
   }, [draft]);
+
+  useEffect(() => {
+    saveOrigin(window.localStorage, origin);
+  }, [origin]);
 
   useEffect(() => {
     let active = true;
@@ -172,6 +191,66 @@ export function BuilderPage() {
   function changeDraft(next: Draft) {
     setDraft(next);
     setCheck(null);
+    setOrigin((current) => (current === null ? null : { ...current, dirty: true }));
+  }
+
+  function replaceDraft(next: Draft, nextOrigin: Origin | null) {
+    setDraft(next);
+    setCheck(null);
+    setOrigin(nextOrigin);
+  }
+
+  function openVersion(strategy: LibraryStrategy, version: SavedVersion) {
+    if (origin?.dirty && !window.confirm("Die Änderungen am Entwurf verwerfen?")) {
+      return;
+    }
+    replaceDraft(draftFromVersion(version), {
+      strategyId: strategy.strategy_id,
+      name: strategy.name,
+      version: version.version,
+      dirty: false,
+    });
+    setMessage(`${strategy.name} v${version.version} geöffnet.`);
+  }
+
+  async function saveNew() {
+    const name = window.prompt("Name der Strategie", origin?.name ?? "");
+    if (name === null) {
+      return;
+    }
+    const notes = window.prompt("Notiz zur Version (optional)", "") ?? "";
+    await save(() => createStrategy(name, draft.program, draft.parameters, notes));
+  }
+
+  async function saveVersion() {
+    if (origin === null) {
+      return;
+    }
+    const notes = window.prompt(`Notiz zu v${origin.version + 1} (optional)`, "") ?? "";
+    await save(() => addVersion(origin.strategyId, draft.program, draft.parameters, notes));
+  }
+
+  async function save(request: () => Promise<LibraryStrategy>) {
+    const result = await runCheck();
+    if (!result?.valid) {
+      return;
+    }
+    setBusy(true);
+    try {
+      const saved = await request();
+      setOrigin({
+        strategyId: saved.strategy_id,
+        name: saved.name,
+        version: saved.latest_version,
+        dirty: false,
+      });
+      setLibraryRefresh((value) => value + 1);
+      setMessage(`${saved.name} v${saved.latest_version} gespeichert.`);
+    } catch (error) {
+      setMessage(errorText(error));
+    } finally {
+      setBusy(false);
+    }
   }
 
   function changeBody(body: StatementNode[]) {
@@ -207,7 +286,7 @@ export function BuilderPage() {
     setBusy(true);
     setMessage("Testlauf läuft.");
     try {
-      const created = await createRun(testRunBody(draft, form));
+      const created = await createRun(testRunBody(draft, form, origin));
       navigate(`/backtesting?run=${encodeURIComponent(created.run.run_id)}`);
     } catch (error) {
       setMessage(errorText(error));
@@ -230,7 +309,7 @@ export function BuilderPage() {
       return;
     }
     try {
-      changeDraft(parseDraft(await file.text()));
+      replaceDraft(parseDraft(await file.text()), null);
       setMessage("Entwurf importiert.");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Import fehlgeschlagen.");
@@ -243,7 +322,7 @@ export function BuilderPage() {
 
   function reset() {
     if (window.confirm("Den Entwurf durch die Vorlage ersetzen?")) {
-      changeDraft(starterDraft());
+      replaceDraft(starterDraft(), null);
       setMessage("");
     }
   }
@@ -255,9 +334,28 @@ export function BuilderPage() {
   return (
     <section className="page builder-page">
       <h1>Strategie-Builder</h1>
+      <p className={`builder-origin${origin?.dirty ? " dirty" : ""}`}>{originLabel(origin)}</p>
       <div className="builder-toolbar">
+        <button
+          type="button"
+          aria-expanded={libraryOpen}
+          onClick={() => setLibraryOpen((open) => !open)}
+        >
+          {libraryOpen ? "◂ Bibliothek" : "▸ Bibliothek"}
+        </button>
         <button type="button" onClick={() => void runCheck()} disabled={busy}>
           Prüfen
+        </button>
+        <button type="button" onClick={() => void saveNew()} disabled={busy}>
+          Als neue Strategie speichern
+        </button>
+        <button
+          type="button"
+          onClick={() => void saveVersion()}
+          disabled={busy || origin === null || !origin.dirty}
+          title={origin === null ? "Erst als Strategie speichern" : undefined}
+        >
+          {origin === null ? "Neue Version speichern" : `Als v${origin.version + 1} speichern`}
         </button>
         <button type="button" onClick={exportFile}>
           Exportieren
@@ -280,7 +378,15 @@ export function BuilderPage() {
       {message ? <p className="builder-message">{message}</p> : null}
       <ProblemList problems={general} />
 
-      <div className="builder-layout">
+      <div className={`builder-layout${libraryOpen ? " with-library" : ""}`}>
+        {libraryOpen ? (
+          <LibraryPanel
+            origin={origin}
+            refresh={libraryRefresh}
+            onOpen={openVersion}
+            onMessage={setMessage}
+          />
+        ) : null}
         <div className="builder-flow">
           <h2>Ablauf je Tagesschluss</h2>
           <StatementList items={draft.program.body} path="body" ctx={ctx} onChange={changeBody} />
@@ -398,7 +504,10 @@ export function BuilderPage() {
             </label>
             <p className="builder-note">
               Der Testlauf nutzt die Standardwerte der Parameter. Bei „Risiko“ kommt der Stop aus
-              dem Stop-Loss des Programms.
+              dem Stop-Loss des Programms.{" "}
+              {origin !== null && !origin.dirty
+                ? `Der Lauf wird mit ${origin.name} v${origin.version} verknüpft.`
+                : "Ein ungespeicherter Entwurf läuft ohne Versionsbezug."}
             </p>
             <button type="submit" disabled={busy || !form.assetId}>
               Testlauf starten

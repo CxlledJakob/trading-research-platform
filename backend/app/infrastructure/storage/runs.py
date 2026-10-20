@@ -34,10 +34,10 @@ INSERT INTO backtest_runs (
     trades, wins, losses, win_fraction, profit_factor, max_drawdown,
     max_drawdown_fraction, cost_fixed, cost_percent, cost_minimum, cost_maximum,
     cost_free_threshold, cost_spread, cost_slippage, csv_summary, csv_journal,
-    csv_equity, created_at, strategy_source
+    csv_equity, created_at, strategy_source, library_strategy_id, library_version
 ) VALUES (
     ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-    ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+    ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
 )
 """
 
@@ -47,7 +47,8 @@ class RunSummary:
     """One finished run without its journal and equity curve.
 
     ``strategy_source`` holds the canonical program and parameter values of
-    a builder run. Registered Python strategies leave it empty.
+    a builder run. Registered Python strategies leave it empty. A run of a
+    saved library version also names that version.
     """
 
     run_id: str
@@ -81,6 +82,8 @@ class RunSummary:
     csv_equity: str
     created_at: datetime
     strategy_source: str | None = None
+    library_strategy_id: str | None = None
+    library_version: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -211,6 +214,8 @@ def _parameters(summary: RunSummary) -> tuple[object, ...]:
         summary.csv_equity,
         _time(summary.created_at),
         summary.strategy_source,
+        summary.library_strategy_id,
+        summary.library_version,
     )
 
 
@@ -272,6 +277,8 @@ def _summary(row: sqlite3.Row) -> RunSummary:
         csv_equity=row["csv_equity"],
         created_at=_parsed_time(row["created_at"]),
         strategy_source=row["strategy_source"],
+        library_strategy_id=row["library_strategy_id"],
+        library_version=row["library_version"],
     )
 
 
