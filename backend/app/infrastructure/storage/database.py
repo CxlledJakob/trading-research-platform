@@ -20,6 +20,7 @@ from app.infrastructure.storage.schema import (
     SCHEMA_VERSION,
     SERIES_UPDATES_SQL,
     SPLIT_SQL,
+    UNIVERSE_SQL,
     WALK_SQL,
 )
 
@@ -67,6 +68,7 @@ _BLOCKS = (
     (11, MONTE_SQL),
     (12, EDGE_SQL),
     (13, EXPERIMENT_SQL),
+    (14, UNIVERSE_SQL),
 )
 
 

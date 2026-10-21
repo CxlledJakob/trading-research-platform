@@ -52,6 +52,11 @@
   margin: 8px 0;
 }
 
+.backtest-form .backtest-note {
+  flex-basis: 100%;
+  margin: 0;
+}
+
 .backtest-result h2 {
   margin: 22px 0 8px;
   font-size: 1.05rem;

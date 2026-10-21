@@ -62,6 +62,16 @@ def test_invalid_isin_is_rejected() -> None:
         _asset(isin="US0378331006")
 
 
+def test_research_flags_default_off_and_reject_integers() -> None:
+    asset = _asset()
+
+    assert asset.research_enabled is False
+    assert asset.optimization_enabled is False
+    assert asset.deep_intraday_enabled is False
+    with pytest.raises(TypeError, match="research_enabled"):
+        _asset(research_enabled=1)
+
+
 def test_asset_type_parse_rejects_unknown_values() -> None:
     assert AssetType.parse("etf") is AssetType.ETF
     with pytest.raises(ValueError, match="unknown asset type"):

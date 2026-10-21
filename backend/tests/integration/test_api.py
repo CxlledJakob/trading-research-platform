@@ -174,3 +174,31 @@ def test_second_watchlist_uses_the_cache(tmp_path, monkeypatch) -> None:
     second = research.watchlist()
 
     assert second.items[0].price == first.items[0].price == Money.of("110", "EUR")
+
+
+def test_research_query_lists_only_a_curated_asset(tmp_path) -> None:
+    storage = open_storage(tmp_path)
+    storage.assets.insert(
+        Asset(
+            asset_id=AssetId.parse("asset-aapl"),
+            symbol="AAPL",
+            name="AAPL",
+            asset_type=AssetType.STOCK,
+            currency=Currency.parse("USD"),
+        )
+    )
+    storage.assets.insert(_ASSET)
+    storage.close()
+    app = create_app(open_storage(tmp_path))
+
+    with TestClient(app) as client:
+        listed = client.get("/assets").json()
+        research = client.get("/assets", params={"research": "true"}).json()
+
+    assert {item["symbol"] for item in listed} == {"AAPL", "SIE"}
+    assert [item["symbol"] for item in research] == ["AAPL"]
+    assert research[0]["name"] == "Apple"
+    assert research[0]["research_enabled"] is True
+    assert research[0]["optimization_enabled"] is True
+    assert research[0]["deep_intraday_enabled"] is False
+    assert listed[1]["research_enabled"] is False

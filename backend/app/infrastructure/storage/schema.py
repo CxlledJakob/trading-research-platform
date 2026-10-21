@@ -1,6 +1,6 @@
 """SQLite schema for asset master data, provider mappings, and update state."""
 
-SCHEMA_VERSION = 13
+SCHEMA_VERSION = 14
 
 SCHEMA_SQL = """
 CREATE TABLE assets (
@@ -273,6 +273,15 @@ CREATE TABLE experiments (
     created_at TEXT NOT NULL,
     record TEXT NOT NULL
 );
+"""
+
+UNIVERSE_SQL = """
+ALTER TABLE assets ADD COLUMN research_enabled INTEGER NOT NULL DEFAULT 0
+    CHECK (research_enabled IN (0, 1));
+ALTER TABLE assets ADD COLUMN optimization_enabled INTEGER NOT NULL DEFAULT 0
+    CHECK (optimization_enabled IN (0, 1));
+ALTER TABLE assets ADD COLUMN deep_intraday_enabled INTEGER NOT NULL DEFAULT 0
+    CHECK (deep_intraday_enabled IN (0, 1));
 """
 
 ALERTS_SQL = """

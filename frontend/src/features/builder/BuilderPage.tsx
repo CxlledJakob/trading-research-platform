@@ -179,7 +179,7 @@ export function BuilderPage() {
 
   useEffect(() => {
     let active = true;
-    Promise.all([getCatalog(), listAssets()])
+    Promise.all([getCatalog(), listAssets(true)])
       .then(([loadedCatalog, loadedAssets]) => {
         if (!active) {
           return;
@@ -531,6 +531,9 @@ export function BuilderPage() {
                     ))}
                   </select>
                 </label>
+                <p className="builder-note">
+                  Recherche-Universum. Watchlist und Chart zeigen weiterhin alle Titel.
+                </p>
                 <label>
                   Größe
                   <select

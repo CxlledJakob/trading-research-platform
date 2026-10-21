@@ -36,8 +36,8 @@ type AnalysisSeries = {
   points: AnalysisPoint[];
 };
 
-export function listAssets(): Promise<AssetSummary[]> {
-  return apiGet("/assets");
+export function listAssets(research = false): Promise<AssetSummary[]> {
+  return apiGet(research ? "/assets?research=true" : "/assets");
 }
 
 export function getBars(

@@ -15,6 +15,7 @@ from app.infrastructure.storage import StorageError, open_storage
 from app.infrastructure.storage.schema import (
     ALERTS_SQL,
     EDGE_SQL,
+    EXPERIMENT_SQL,
     LIBRARY_SQL,
     MANUAL_SQL,
     MONTE_SQL,
@@ -298,7 +299,7 @@ def test_version_1_database_gains_the_update_log(tmp_path) -> None:
     ).fetchone()
     connection.close()
 
-    assert version == 13
+    assert version == 14
     assert table is not None
     assert runs is not None
 
@@ -320,7 +321,7 @@ def test_version_2_database_gains_the_run_tables(tmp_path) -> None:
     ).fetchone()
     connection.close()
 
-    assert version == 13
+    assert version == 14
     assert table is not None
 
 
@@ -344,7 +345,7 @@ def test_version_3_database_gains_the_manual_accounts(tmp_path) -> None:
     ).fetchone()
     connection.close()
 
-    assert version == 13
+    assert version == 14
     assert cash[0] == "10000"
     assert rate[0] == "1"
 
@@ -366,7 +367,7 @@ def test_version_4_database_gains_the_alert_tables(tmp_path) -> None:
     ).fetchone()
     connection.close()
 
-    assert version == 13
+    assert version == 14
     assert table is not None
 
 
@@ -387,7 +388,7 @@ def test_version_5_database_gains_the_strategy_source(tmp_path) -> None:
     columns = {row[1] for row in connection.execute("PRAGMA table_info(backtest_runs)")}
     connection.close()
 
-    assert version == 13
+    assert version == 14
     assert "strategy_source" in columns
 
 
@@ -419,7 +420,7 @@ def test_version_6_database_gains_the_strategy_library(tmp_path) -> None:
     columns = {row[1] for row in connection.execute("PRAGMA table_info(backtest_runs)")}
     connection.close()
 
-    assert version == 13
+    assert version == 14
     assert {"strategies", "strategy_versions"} <= tables
     assert {"library_strategy_id", "library_version"} <= columns
 
@@ -452,7 +453,7 @@ def test_version_seven_database_gains_optimizer_tables(tmp_path) -> None:
     }
     connection.close()
 
-    assert version == 13
+    assert version == 14
     assert {"optimizer_jobs", "optimizer_candidates"} <= tables
 
 
@@ -485,7 +486,7 @@ def test_version_eight_database_gains_the_split_columns(tmp_path) -> None:
     }
     connection.close()
 
-    assert version == 13
+    assert version == 14
     assert {"oos_candidate", "oos_metrics", "oos_error"} <= columns
     assert {"validation_metrics", "validation_error"} <= candidate
 
@@ -517,7 +518,7 @@ def test_version_nine_database_gains_the_walk_forward_columns(tmp_path) -> None:
     }
     connection.close()
 
-    assert version == 13
+    assert version == 14
     assert {"walk_status", "walk_progress", "walk_result", "walk_error"} <= columns
 
 
@@ -549,7 +550,7 @@ def test_version_ten_database_gains_the_monte_carlo_columns(tmp_path) -> None:
     }
     connection.close()
 
-    assert version == 13
+    assert version == 14
     assert {"monte_candidate", "monte_result", "monte_error"} <= columns
 
 
@@ -582,7 +583,7 @@ def test_version_eleven_database_gains_the_edge_columns(tmp_path) -> None:
     }
     connection.close()
 
-    assert version == 13
+    assert version == 14
     assert {"edge_candidate", "edge_result", "edge_error"} <= columns
 
 
@@ -614,8 +615,82 @@ def test_version_twelve_database_gains_the_experiment_table(tmp_path) -> None:
     tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master")}
     connection.close()
 
-    assert version == 13
+    assert version == 14
     assert "experiments" in tables
+
+
+def test_version_thirteen_database_gains_the_universe_flags(tmp_path) -> None:
+    path = tmp_path / "platform.sqlite"
+    connection = sqlite3.connect(path)
+    connection.executescript(
+        SCHEMA_SQL
+        + SERIES_UPDATES_SQL
+        + RUNS_SQL
+        + MANUAL_SQL
+        + ALERTS_SQL
+        + RUN_SOURCE_SQL
+        + LIBRARY_SQL
+        + OPTIMIZER_SQL
+        + SPLIT_SQL
+        + WALK_SQL
+        + MONTE_SQL
+        + EDGE_SQL
+        + EXPERIMENT_SQL
+    )
+    connection.execute("PRAGMA user_version = 13")
+    connection.commit()
+    connection.close()
+
+    with open_storage(tmp_path):
+        pass
+    connection = sqlite3.connect(path)
+    version = connection.execute("PRAGMA user_version").fetchone()[0]
+    columns = {row[1] for row in connection.execute("PRAGMA table_info(assets)")}
+    connection.close()
+
+    assert version == 14
+    assert {
+        "research_enabled",
+        "optimization_enabled",
+        "deep_intraday_enabled",
+    } <= columns
+
+
+def test_opening_storage_names_a_curated_asset_once(tmp_path) -> None:
+    plain = _asset()
+    custom = Asset(
+        asset_id=plain.asset_id,
+        symbol=plain.symbol,
+        name="Apple Inc.",
+        asset_type=plain.asset_type,
+        currency=plain.currency,
+        isin=plain.isin,
+        country=plain.country,
+        exchange=plain.exchange,
+    )
+    outside = _asset("SIE", "EUR")
+    with open_storage(tmp_path) as storage:
+        storage.assets.insert(plain)
+        storage.assets.insert(outside)
+    with open_storage(tmp_path) as storage:
+        named = storage.assets.get_by_symbol("AAPL")
+        kept = storage.assets.get_by_symbol("SIE")
+        assert named is not None
+        assert kept is not None
+        storage.assets.update(custom)
+    with open_storage(tmp_path) as storage:
+        renamed = storage.assets.get_by_symbol("AAPL")
+
+    assert named is not None and kept is not None and renamed is not None
+    assert named.name == "Apple"
+    assert named.country == "US"
+    assert named.research_enabled is True
+    assert named.optimization_enabled is True
+    assert named.deep_intraday_enabled is False
+    assert kept.name == "SIE"
+    assert kept.research_enabled is False
+    assert renamed.name == "Apple Inc."
+    assert renamed.research_enabled is True
 
 
 def test_unsupported_database_version_is_rejected(tmp_path) -> None:

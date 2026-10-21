@@ -80,7 +80,7 @@ export function BacktestPage() {
 
   useEffect(() => {
     let active = true;
-    Promise.all([listAssets(), listStrategies(), listRuns()])
+    Promise.all([listAssets(true), listStrategies(), listRuns()])
       .then(([loadedAssets, loadedStrategies, loadedRuns]) => {
         if (!active) {
           return;
@@ -209,6 +209,9 @@ export function BacktestPage() {
             ))}
           </select>
         </label>
+        <p className="backtest-note">
+          Recherche-Universum. Watchlist und Chart zeigen weiterhin alle Titel.
+        </p>
         <label>
           Strategie
           <select

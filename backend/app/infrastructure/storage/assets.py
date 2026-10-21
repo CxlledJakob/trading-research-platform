@@ -12,14 +12,16 @@ from app.infrastructure.storage.errors import StorageError
 _INSERT = """
 INSERT INTO assets (
     asset_id, symbol, name, asset_type, currency, active,
-    isin, wkn, country, exchange, sector, industry
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    isin, wkn, country, exchange, sector, industry,
+    research_enabled, optimization_enabled, deep_intraday_enabled
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 """
 
 _UPDATE = """
 UPDATE assets
 SET symbol = ?, name = ?, asset_type = ?, currency = ?, active = ?,
-    isin = ?, wkn = ?, country = ?, exchange = ?, sector = ?, industry = ?
+    isin = ?, wkn = ?, country = ?, exchange = ?, sector = ?, industry = ?,
+    research_enabled = ?, optimization_enabled = ?, deep_intraday_enabled = ?
 WHERE asset_id = ?
 """
 
@@ -87,6 +89,9 @@ def _parameters(asset: Asset) -> tuple[object, ...]:
         asset.exchange,
         asset.sector,
         asset.industry,
+        int(asset.research_enabled),
+        int(asset.optimization_enabled),
+        int(asset.deep_intraday_enabled),
     )
 
 
@@ -109,6 +114,9 @@ def _asset_from_row(row: sqlite3.Row) -> Asset:
         exchange=row["exchange"],
         sector=row["sector"],
         industry=row["industry"],
+        research_enabled=bool(row["research_enabled"]),
+        optimization_enabled=bool(row["optimization_enabled"]),
+        deep_intraday_enabled=bool(row["deep_intraday_enabled"]),
     )
 
 

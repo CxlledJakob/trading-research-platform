@@ -126,8 +126,11 @@ class Research:
         self._storage = storage
         self._exports = storage.root / "exports"
 
-    def list_assets(self) -> tuple[AssetView, ...]:
-        return tuple(self._view(asset) for asset in self._storage.assets.list_assets())
+    def list_assets(self, *, research_only: bool = False) -> tuple[AssetView, ...]:
+        assets = self._storage.assets.list_assets()
+        if research_only:
+            assets = tuple(asset for asset in assets if asset.research_enabled)
+        return tuple(self._view(asset) for asset in assets)
 
     def watchlist(self) -> Watchlist:
         path = cache_path(self._storage.root)

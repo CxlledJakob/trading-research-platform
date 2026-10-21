@@ -55,6 +55,9 @@ class Asset:
     exchange: str | None = None
     sector: str | None = None
     industry: str | None = None
+    research_enabled: bool = False
+    optimization_enabled: bool = False
+    deep_intraday_enabled: bool = False
 
     def __post_init__(self) -> None:
         if not isinstance(self.asset_id, AssetId):
@@ -65,6 +68,13 @@ class Asset:
             raise TypeError("currency must be a Currency")
         if not isinstance(self.active, bool):
             raise TypeError("active must be a bool")
+        for field in (
+            "research_enabled",
+            "optimization_enabled",
+            "deep_intraday_enabled",
+        ):
+            if not isinstance(getattr(self, field), bool):
+                raise TypeError(f"{field} must be a bool")
         object.__setattr__(self, "symbol", _canonical_symbol(self.symbol))
         object.__setattr__(self, "name", _required_text(self.name, "name"))
         object.__setattr__(self, "isin", _optional_isin(self.isin))

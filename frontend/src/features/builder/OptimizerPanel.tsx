@@ -505,6 +505,9 @@ export function OptimizerPanel({
               ))}
             </select>
           </label>
+          <p className="builder-note">
+            Recherche-Universum. Watchlist und Chart zeigen weiterhin alle Titel.
+          </p>
           <label>
             Von
             <input

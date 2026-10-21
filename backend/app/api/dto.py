@@ -923,6 +923,9 @@ class AssetResponse(BaseModel):
     exchange: str | None
     sector: str | None
     industry: str | None
+    research_enabled: bool
+    optimization_enabled: bool
+    deep_intraday_enabled: bool
     mappings: list[MappingResponse]
 
 
@@ -1106,6 +1109,9 @@ def asset_response(view: AssetView) -> AssetResponse:
         exchange=asset.exchange,
         sector=asset.sector,
         industry=asset.industry,
+        research_enabled=asset.research_enabled,
+        optimization_enabled=asset.optimization_enabled,
+        deep_intraday_enabled=asset.deep_intraday_enabled,
         mappings=[
             MappingResponse(
                 provider=mapping.provider,

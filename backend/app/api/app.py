@@ -157,8 +157,14 @@ def _router() -> APIRouter:
         return watchlist_response(research.watchlist())
 
     @router.get("/assets", response_model=list[AssetResponse])
-    def list_assets(research: Research = Depends(_research)) -> list[AssetResponse]:
-        return [asset_response(view) for view in research.list_assets()]
+    def list_assets(
+        research_only: bool = Query(default=False, alias="research"),
+        research: Research = Depends(_research),
+    ) -> list[AssetResponse]:
+        return [
+            asset_response(view)
+            for view in research.list_assets(research_only=research_only)
+        ]
 
     @router.get("/assets/{asset_id}", response_model=AssetResponse)
     def get_asset(
