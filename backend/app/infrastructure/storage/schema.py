@@ -1,6 +1,6 @@
 """SQLite schema for asset master data, provider mappings, and update state."""
 
-SCHEMA_VERSION = 11
+SCHEMA_VERSION = 12
 
 SCHEMA_SQL = """
 CREATE TABLE assets (
@@ -255,6 +255,12 @@ MONTE_SQL = """
 ALTER TABLE optimizer_jobs ADD COLUMN monte_candidate INTEGER;
 ALTER TABLE optimizer_jobs ADD COLUMN monte_result TEXT;
 ALTER TABLE optimizer_jobs ADD COLUMN monte_error TEXT;
+"""
+
+EDGE_SQL = """
+ALTER TABLE optimizer_jobs ADD COLUMN edge_candidate INTEGER;
+ALTER TABLE optimizer_jobs ADD COLUMN edge_result TEXT;
+ALTER TABLE optimizer_jobs ADD COLUMN edge_error TEXT;
 """
 
 ALERTS_SQL = """

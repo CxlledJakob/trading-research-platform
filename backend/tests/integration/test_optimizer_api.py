@@ -489,6 +489,7 @@ def test_unfinished_jobs_fail_after_a_restart(tmp_path) -> None:
     assert job["constraints"] == []
     assert job["walk_forward"] is None
     assert job["monte_carlo"] is None
+    assert job["edge"] is None
 
 
 def test_walk_forward_stays_outside_the_locked_test(tmp_path) -> None:
@@ -623,4 +624,37 @@ def test_monte_carlo_bootstraps_the_recommended_candidate(tmp_path) -> None:
     assert Decimal(0) <= Decimal(monte["loss_probability"]) <= Decimal(1)
     assert sum(item["count"] for item in monte["bins"]) == 5000
     assert again["monte_carlo"] == monte
+    assert after == before
+
+
+def test_edge_randomizes_the_signs_of_the_recommended_candidate(tmp_path) -> None:
+    ranges = [{"name": "level", "minimum": "100", "maximum": "110", "step": "10"}]
+    with _client(tmp_path) as client:
+        strategy_id = _strategy(client, program=_ROUND_TRIP)
+        started = client.post(
+            "/optimizations",
+            json=_grid(strategy_id, data_mode="full", ranges=ranges),
+        ).json()
+        job = _finished(client, started["job_id"])
+        before = client.get("/backtests").json()
+        missing = client.post("/optimizations/missing/edge")
+        opened = client.post(f"/optimizations/{job['job_id']}/edge")
+        assert opened.status_code == 200, opened.text
+        done = client.get(f"/optimizations/{job['job_id']}").json()
+        again = client.post(f"/optimizations/{job['job_id']}/edge").json()
+        after = client.get("/backtests").json()
+
+    edge = done["edge"]
+    null_ending = edge["null_ending"]
+    assert missing.status_code == 404
+    assert edge["candidate"] == job["recommendation"]["candidate"]
+    assert edge["error"] is None
+    assert edge["simulations"] == 5000
+    assert edge["trades"] >= 2
+    Decimal(edge["observed"])
+    assert Decimal(null_ending["minimum"]) <= Decimal(null_ending["p50"])
+    assert Decimal(null_ending["p50"]) <= Decimal(null_ending["maximum"])
+    assert Decimal(0) <= Decimal(edge["at_least_as_good"]) <= Decimal(1)
+    assert sum(item["count"] for item in edge["bins"]) == 5000
+    assert again["edge"] == edge
     assert after == before

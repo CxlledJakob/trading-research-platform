@@ -18,6 +18,7 @@ from app.application.library import LibraryOverview, StrategyView, VersionView
 from app.application.manual import BookView, PositionView, RateView
 from app.application.optimizer import (
     ConstraintInput,
+    EdgeView,
     GridInput,
     GridPreview,
     JobView,
@@ -527,6 +528,19 @@ class MonteCarloResponse(BaseModel):
     bins: list[MonteBinResponse] = Field(default_factory=list)
 
 
+class EdgeResponse(BaseModel):
+    candidate: int
+    error: str | None
+    seed: int | None = None
+    simulations: int | None = None
+    trades: int | None = None
+    starting: str | None = None
+    observed: str | None = None
+    at_least_as_good: str | None = None
+    null_ending: QuantileResponse | None = None
+    bins: list[MonteBinResponse] = Field(default_factory=list)
+
+
 class JobResponse(BaseModel):
     job_id: str
     strategy_id: str
@@ -558,6 +572,7 @@ class JobResponse(BaseModel):
     oos: OosResponse | None = None
     walk_forward: WalkForwardResponse | None = None
     monte_carlo: MonteCarloResponse | None = None
+    edge: EdgeResponse | None = None
 
 
 def grid_preview_response(preview: GridPreview) -> GridPreviewResponse:
@@ -664,6 +679,7 @@ def job_response(view: JobView) -> JobResponse:
         ),
         walk_forward=_walk_response(view.walk),
         monte_carlo=_monte_response(view.monte),
+        edge=_edge_response(view.edge),
     )
 
 
@@ -716,6 +732,33 @@ def _ratio_quantiles(value: Any) -> QuantileResponse:
 
 def _money_text(value: Decimal) -> str:
     return format(value.quantize(Decimal("0.01")), "f")
+
+
+def _edge_response(edge: EdgeView | None) -> EdgeResponse | None:
+    if edge is None:
+        return None
+    result = edge.result
+    if result is None:
+        return EdgeResponse(candidate=edge.candidate, error=edge.error)
+    return EdgeResponse(
+        candidate=edge.candidate,
+        error=None,
+        seed=result.seed,
+        simulations=result.simulations,
+        trades=result.trades,
+        starting=_money_text(result.starting),
+        observed=_money_text(result.observed),
+        at_least_as_good=_score_text(result.at_least_as_good),
+        null_ending=_money_quantiles(result.null_ending),
+        bins=[
+            MonteBinResponse(
+                low=_money_text(item.low),
+                high=_money_text(item.high),
+                count=item.count,
+            )
+            for item in result.bins
+        ],
+    )
 
 
 def _walk_response(walk: WalkView | None) -> WalkForwardResponse | None:

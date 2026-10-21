@@ -141,6 +141,19 @@ export type MonteCarlo = {
   bins: MonteCarloBin[];
 };
 
+export type EdgeTest = {
+  candidate: number;
+  error: string | null;
+  seed: number | null;
+  simulations: number | null;
+  trades: number | null;
+  starting: string | null;
+  observed: string | null;
+  at_least_as_good: string | null;
+  null_ending: Quantiles | null;
+  bins: MonteCarloBin[];
+};
+
 export type GridJob = {
   job_id: string;
   strategy_id: string;
@@ -172,6 +185,7 @@ export type GridJob = {
   oos: HoldoutResult | null;
   walk_forward: WalkForward | null;
   monte_carlo: MonteCarlo | null;
+  edge: EdgeTest | null;
 };
 
 export function checkGrid(body: GridRequest): Promise<GridPreview> {
@@ -212,6 +226,10 @@ export function openWalkForward(jobId: string): Promise<GridJob> {
 
 export function openMonteCarlo(jobId: string): Promise<GridJob> {
   return apiPost(`/optimizations/${encodeURIComponent(jobId)}/monte-carlo`, {});
+}
+
+export function openEdge(jobId: string): Promise<GridJob> {
+  return apiPost(`/optimizations/${encodeURIComponent(jobId)}/edge`, {});
 }
 
 export function backtestCandidate(jobId: string, candidate: number): Promise<RunDetail> {

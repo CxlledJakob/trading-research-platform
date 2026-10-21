@@ -47,6 +47,9 @@ class StoredJob:
     monte_candidate: int | None = None
     monte_result: str | None = None
     monte_error: str | None = None
+    edge_candidate: int | None = None
+    edge_result: str | None = None
+    edge_error: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -64,7 +67,8 @@ _JOB_COLUMNS = """
     period_end, config, status, total, done, error, created_at, finished_at,
     oos_candidate, oos_metrics, oos_error,
     walk_status, walk_progress, walk_result, walk_error,
-    monte_candidate, monte_result, monte_error
+    monte_candidate, monte_result, monte_error,
+    edge_candidate, edge_result, edge_error
 """
 
 
@@ -76,7 +80,8 @@ class SqliteOptimizationRepository:
         self._connection.execute(
             f"INSERT INTO optimizer_jobs ({_JOB_COLUMNS}) "
             "VALUES ("
-            "?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?"
+            "?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, "
+            "?, ?, ?, ?, ?, ?, ?"
             ")",
             (
                 job.job_id,
@@ -103,6 +108,9 @@ class SqliteOptimizationRepository:
                 job.monte_candidate,
                 job.monte_result,
                 job.monte_error,
+                job.edge_candidate,
+                job.edge_result,
+                job.edge_error,
             ),
         )
         self._connection.commit()
@@ -204,6 +212,21 @@ class SqliteOptimizationRepository:
             UPDATE optimizer_jobs
             SET monte_candidate = ?, monte_result = ?, monte_error = ?
             WHERE job_id = ? AND monte_candidate IS NULL
+            """,
+            (candidate, result, error, job_id),
+        )
+        self._connection.commit()
+        return updated.rowcount == 1
+
+    def set_edge(
+        self, job_id: str, candidate: int, result: str | None, error: str | None
+    ) -> bool:
+        """Store the null test once. Returns false when one is already stored."""
+        updated = self._connection.execute(
+            """
+            UPDATE optimizer_jobs
+            SET edge_candidate = ?, edge_result = ?, edge_error = ?
+            WHERE job_id = ? AND edge_candidate IS NULL
             """,
             (candidate, result, error, job_id),
         )
@@ -353,6 +376,9 @@ def _job(row: sqlite3.Row) -> StoredJob:
         monte_candidate=row["monte_candidate"],
         monte_result=row["monte_result"],
         monte_error=row["monte_error"],
+        edge_candidate=row["edge_candidate"],
+        edge_result=row["edge_result"],
+        edge_error=row["edge_error"],
     )
 
 

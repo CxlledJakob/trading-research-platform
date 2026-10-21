@@ -340,6 +340,12 @@ def _router() -> APIRouter:
     ) -> JobResponse:
         return job_response(optimizer.monte_carlo(job_id))
 
+    @router.post("/optimizations/{job_id}/edge", response_model=JobResponse)
+    def open_edge(
+        job_id: str, optimizer: Optimizer = Depends(_optimizer)
+    ) -> JobResponse:
+        return job_response(optimizer.edge_test(job_id))
+
     @router.post(
         "/optimizations/{job_id}/candidates/{candidate}/backtest",
         response_model=RunDetailResponse,

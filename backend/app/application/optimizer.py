@@ -11,8 +11,9 @@ validation then selects the recommendation, and the test stays locked, or
 the whole period. A finished job can run a separate walk-forward: three
 rolling folds search again and each trades only its following window. The
 locked test stays out of those folds. A finished job can also bootstrap the
-closed trades of the recommended candidate on the search window. The job
-stores the effective windows, so a candidate opened as a backtest reads
+closed trades of the recommended candidate on the search window, or compare
+that same list with a null that keeps each amount and draws a fresh sign.
+The job stores the effective windows, so a candidate opened as a backtest reads
 exactly the bars the search used. Jobs run one after another on a background
 thread; the candidates of a job run in low-priority worker processes. Each
 candidate is one compact row of values and metrics.
@@ -56,6 +57,7 @@ from app.application.search import (
 from app.application.strategies import CostInput, SizingInput, StrategyInput
 from app.domain.backtesting.engine import run_backtest
 from app.domain.performance import build_report
+from app.domain.research.edge import Edge, randomize
 from app.domain.research.experiment import TOP_CANDIDATES, Algorithm
 from app.domain.research.grid import (
     MAX_CANDIDATES,
@@ -229,6 +231,7 @@ class JobView:
     split: SplitPreview | None = None
     walk: WalkView | None = None
     monte: MonteCarloView | None = None
+    edge: EdgeView | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -267,6 +270,15 @@ class MonteCarloView:
     candidate: int
     error: str | None
     result: MonteCarlo | None
+
+
+@dataclass(frozen=True, slots=True)
+class EdgeView:
+    """Sign-randomization null of the recommended candidate."""
+
+    candidate: int
+    error: str | None
+    result: Edge | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -736,6 +748,38 @@ class Optimizer:
                 raise InvalidRequest("monte carlo is already stored")
         return self.job(job_id)
 
+    def edge_test(self, job_id: str) -> JobView:
+        """Randomize the signs of the recommended candidate on the search window."""
+        job = self._job(job_id)
+        if job.status != DONE:
+            raise InvalidRequest("the edge test starts when the run has finished")
+        view = self.job(job_id)
+        chosen = view.recommendation
+        if job.edge_candidate is not None:
+            if chosen is None or chosen.candidate != job.edge_candidate:
+                raise InvalidRequest("the edge test is already stored")
+            return view
+        if chosen is None:
+            raise InvalidRequest("the edge test starts for the recommended candidate")
+        pnls, starting = self._closed_trades(job, chosen.candidate)
+        if len(pnls) < 2:
+            raise InvalidRequest("the recommended candidate closed fewer than 2 trades")
+        config = json.loads(job.config)
+        seed = config.get("seed")
+        used = seed if isinstance(seed, int) and seed >= 0 else 0
+        try:
+            result = randomize(pnls, starting, used)
+        except ValueError as exc:
+            raise InvalidRequest(str(exc)) from exc
+        saved = self._storage.optimizations.set_edge(
+            job_id, chosen.candidate, _edge_json(result), None
+        )
+        if not saved:
+            job = self._job(job_id)
+            if job.edge_candidate != chosen.candidate:
+                raise InvalidRequest("the edge test is already stored")
+        return self.job(job_id)
+
     def backtest(self, job_id: str, candidate: int) -> StoredRun:
         job = self._job(job_id)
         stored = self._storage.optimizations.candidate(job_id, candidate)
@@ -803,6 +847,7 @@ class Optimizer:
             split=window,
             walk=_walk_view(job),
             monte=_monte_view(job),
+            edge=_edge_view(job),
         )
 
     def _choose(
@@ -1415,6 +1460,54 @@ def _quantiles(item: dict[str, str]) -> Quantiles:
         Decimal(item["p50"]),
         Decimal(item["p95"]),
         Decimal(item["max"]),
+    )
+
+
+def _edge_json(result: Edge) -> str:
+    return json.dumps(
+        {
+            "at_least_as_good": format(result.at_least_as_good, "f"),
+            "bins": [
+                {
+                    "count": item.count,
+                    "high": format(item.high, "f"),
+                    "low": format(item.low, "f"),
+                }
+                for item in result.bins
+            ],
+            "null_ending": _quantile_json(result.null_ending),
+            "observed": format(result.observed, "f"),
+            "seed": result.seed,
+            "simulations": result.simulations,
+            "starting": format(result.starting, "f"),
+            "trades": result.trades,
+        },
+        sort_keys=True,
+    )
+
+
+def _edge_view(job: StoredJob) -> EdgeView | None:
+    if job.edge_candidate is None:
+        return None
+    if job.edge_error or not job.edge_result:
+        return EdgeView(job.edge_candidate, job.edge_error, None)
+    raw = json.loads(job.edge_result)
+    return EdgeView(job.edge_candidate, None, _edge_result(raw))
+
+
+def _edge_result(raw: dict[str, Any]) -> Edge:
+    return Edge(
+        raw["seed"],
+        raw["simulations"],
+        raw["trades"],
+        Decimal(raw["starting"]),
+        Decimal(raw["observed"]),
+        Decimal(raw["at_least_as_good"]),
+        _quantiles(raw["null_ending"]),
+        tuple(
+            Bin(Decimal(item["low"]), Decimal(item["high"]), item["count"])
+            for item in raw["bins"]
+        ),
     )
 
 

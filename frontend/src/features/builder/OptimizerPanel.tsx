@@ -15,6 +15,7 @@ import {
   getGrid,
   listCandidates,
   listGrids,
+  openEdge,
   openHoldout,
   openMonteCarlo,
   openWalkForward,
@@ -351,6 +352,21 @@ export function OptimizerPanel({
     try {
       setJob(await openMonteCarlo(job.job_id));
       setMessage("Monte Carlo gespeichert.");
+    } catch (error) {
+      setMessage(errorText(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function startEdge() {
+    if (job === null) {
+      return;
+    }
+    setBusy(true);
+    try {
+      setJob(await openEdge(job.job_id));
+      setMessage("Edge-Test gespeichert.");
     } catch (error) {
       setMessage(errorText(error));
     } finally {
@@ -822,6 +838,7 @@ export function OptimizerPanel({
           onHoldout={() => void openLockedHoldout()}
           onWalk={() => void startWalkForward()}
           onMonte={() => void startMonteCarlo()}
+          onEdge={() => void startEdge()}
         />
       ) : null}
       {points.length > 0 ? (
@@ -846,6 +863,7 @@ function JobDetail({
   onHoldout,
   onWalk,
   onMonte,
+  onEdge,
 }: {
   job: GridJob;
   assetLabel: (assetId: string) => string;
@@ -854,6 +872,7 @@ function JobDetail({
   onHoldout: () => void;
   onWalk: () => void;
   onMonte: () => void;
+  onEdge: () => void;
 }) {
   const metrics = resultMetrics(job, SHOWN_METRICS);
   const recommended = job.recommendation;
@@ -1012,6 +1031,7 @@ function JobDetail({
       ) : null}
       <WalkForwardPanel job={job} metrics={metrics} busy={busy} onStart={onWalk} />
       <MonteCarloPanel job={job} busy={busy} onStart={onMonte} />
+      <EdgePanel job={job} busy={busy} onStart={onEdge} />
     </section>
   );
 }
@@ -1105,6 +1125,76 @@ function WalkForwardPanel({
               ))}
             </tbody>
           </table>
+        </>
+      )}
+    </div>
+  );
+}
+
+function EdgePanel({
+  job,
+  busy,
+  onStart,
+}: {
+  job: GridJob;
+  busy: boolean;
+  onStart: () => void;
+}) {
+  if (job.status !== "done") {
+    return null;
+  }
+  const edge = job.edge;
+  const peak = edge === null ? 1 : Math.max(...edge.bins.map((bin) => bin.count), 1);
+  return (
+    <div className="optimizer-edge">
+      <h2>Edge</h2>
+      {edge === null ? (
+        job.recommendation === null ? (
+          <p className="builder-note">Ohne empfohlenen Kandidaten gibt es keine Null.</p>
+        ) : (
+          <>
+            <button type="button" disabled={busy} onClick={onStart}>
+              Edge prüfen
+            </button>
+            <p className="builder-note">
+              Jede geschlossene Position des empfohlenen Kandidaten behält ihren Betrag und
+              bekommt 5.000-mal ein zufälliges Vorzeichen. Der Anteil sagt, wie oft so ein
+              Zufallslauf mindestens so gut war wie die echte Summe. Eine offene Position am
+              Ende zählt nicht. Der gesperrte Test bleibt zu.
+            </p>
+          </>
+        )
+      ) : edge.null_ending === null ? (
+        <p className="builder-message">{edge.error ?? "Keine Nullverteilung."}</p>
+      ) : (
+        <>
+          <p>
+            {edge.trades} geschlossene Positionen, {edge.simulations} Ziehungen. Mindestens so
+            gut: {asPercent(edge.at_least_as_good)}. Echtes Endkapital der geschlossenen
+            Positionen: {asMoney(edge.observed)}.
+          </p>
+          <p>
+            {`Null-Endkapital: schlechtestes ${asMoney(edge.null_ending.minimum)} · 5 % ${asMoney(edge.null_ending.p05)} · Median ${asMoney(edge.null_ending.p50)} · 95 % ${asMoney(edge.null_ending.p95)} · bestes ${asMoney(edge.null_ending.maximum)}`}
+          </p>
+          <div>
+            {edge.bins.map((bin) => (
+              <div key={`${bin.low}-${bin.high}`} className="optimizer-edge-bin">
+                <span>
+                  {asMoney(bin.low)} – {asMoney(bin.high)}
+                </span>
+                <span className="optimizer-rank-track">
+                  <span
+                    className="optimizer-rank-bar"
+                    style={{ width: `${(bin.count / peak) * 100}%` }}
+                  />
+                </span>
+                <span>{bin.count}</span>
+              </div>
+            ))}
+          </div>
+          <p className="builder-note">
+            Verteilung der Null. Der Anteil ist kein Urteil „signifikant“.
+          </p>
         </>
       )}
     </div>

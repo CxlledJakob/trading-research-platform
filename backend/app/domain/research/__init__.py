@@ -3,7 +3,7 @@
 These types describe research. They do not run it. Storage arrives with
 WP08 and WP17, scoring with WP11. The 60/20/20 split lives in ``split``.
 The walk-forward windows live in ``walkforward``. The trade bootstrap
-lives in ``montecarlo``.
+lives in ``montecarlo``. The sign-randomization null lives in ``edge``.
 """
 
 from app.domain.research.benchmark import Benchmark, BenchmarkKind
