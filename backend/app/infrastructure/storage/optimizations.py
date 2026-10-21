@@ -40,6 +40,10 @@ class StoredJob:
     oos_candidate: int | None = None
     oos_metrics: str | None = None
     oos_error: str | None = None
+    walk_status: str | None = None
+    walk_progress: int = 0
+    walk_result: str | None = None
+    walk_error: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -55,7 +59,8 @@ class StoredCandidate:
 _JOB_COLUMNS = """
     job_id, strategy_id, strategy_version, asset_id, data_mode, period_start,
     period_end, config, status, total, done, error, created_at, finished_at,
-    oos_candidate, oos_metrics, oos_error
+    oos_candidate, oos_metrics, oos_error,
+    walk_status, walk_progress, walk_result, walk_error
 """
 
 
@@ -66,7 +71,7 @@ class SqliteOptimizationRepository:
     def insert(self, job: StoredJob) -> None:
         self._connection.execute(
             f"INSERT INTO optimizer_jobs ({_JOB_COLUMNS}) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 job.job_id,
                 job.strategy_id,
@@ -85,6 +90,10 @@ class SqliteOptimizationRepository:
                 job.oos_candidate,
                 job.oos_metrics,
                 job.oos_error,
+                job.walk_status,
+                job.walk_progress,
+                job.walk_result,
+                job.walk_error,
             ),
         )
         self._connection.commit()
@@ -177,17 +186,85 @@ class SqliteOptimizationRepository:
         self._connection.commit()
         return updated.rowcount == 1
 
-    def interrupt_unfinished(self, finished_at: datetime) -> int:
-        """Fail jobs a stopped process left queued or running."""
+    def set_walk_queued(self, job_id: str) -> bool:
+        """Claim the walk-forward once. A stored or running one stays."""
         updated = self._connection.execute(
             """
-            UPDATE optimizer_jobs SET status = ?, error = ?, finished_at = ?
-            WHERE status IN (?, ?)
+            UPDATE optimizer_jobs
+            SET walk_status = ?, walk_progress = 0,
+                walk_result = NULL, walk_error = NULL
+            WHERE job_id = ? AND (walk_status IS NULL OR walk_status = ?)
             """,
-            (FAILED, "interrupted by a restart", _time(finished_at), QUEUED, RUNNING),
+            (QUEUED, job_id, FAILED),
         )
         self._connection.commit()
-        return updated.rowcount
+        return updated.rowcount == 1
+
+    def set_walk_running(self, job_id: str) -> None:
+        self._update(
+            """
+            UPDATE optimizer_jobs SET walk_status = ?
+            WHERE job_id = ? AND walk_status = ?
+            """,
+            (RUNNING, job_id, QUEUED),
+        )
+
+    def set_walk_progress(self, job_id: str, progress: int) -> None:
+        self._update(
+            """
+            UPDATE optimizer_jobs SET walk_progress = ?
+            WHERE job_id = ? AND walk_status = ?
+            """,
+            (progress, job_id, RUNNING),
+        )
+
+    def set_walk_done(self, job_id: str, result: str, progress: int) -> None:
+        self._update(
+            """
+            UPDATE optimizer_jobs
+            SET walk_status = ?, walk_result = ?, walk_progress = ?, walk_error = NULL
+            WHERE job_id = ? AND walk_status = ?
+            """,
+            (DONE, result, progress, job_id, RUNNING),
+        )
+
+    def set_walk_failed(self, job_id: str, error: str) -> None:
+        self._update(
+            """
+            UPDATE optimizer_jobs SET walk_status = ?, walk_error = ?
+            WHERE job_id = ? AND walk_status IN (?, ?)
+            """,
+            (FAILED, error, job_id, QUEUED, RUNNING),
+        )
+
+    def interrupt_unfinished(self, finished_at: datetime) -> int:
+        """Fail jobs and walk-forwards a stopped process left unfinished."""
+        try:
+            jobs = self._connection.execute(
+                """
+                UPDATE optimizer_jobs SET status = ?, error = ?, finished_at = ?
+                WHERE status IN (?, ?)
+                """,
+                (
+                    FAILED,
+                    "interrupted by a restart",
+                    _time(finished_at),
+                    QUEUED,
+                    RUNNING,
+                ),
+            )
+            walks = self._connection.execute(
+                """
+                UPDATE optimizer_jobs SET walk_status = ?, walk_error = ?
+                WHERE walk_status IN (?, ?)
+                """,
+                (FAILED, "interrupted by a restart", QUEUED, RUNNING),
+            )
+            self._connection.commit()
+        except Exception:
+            self._connection.rollback()
+            raise
+        return jobs.rowcount + walks.rowcount
 
     def candidates(self, job_id: str) -> tuple[StoredCandidate, ...]:
         rows = self._connection.execute(
@@ -245,6 +322,10 @@ def _job(row: sqlite3.Row) -> StoredJob:
         oos_candidate=row["oos_candidate"],
         oos_metrics=row["oos_metrics"],
         oos_error=row["oos_error"],
+        walk_status=row["walk_status"],
+        walk_progress=row["walk_progress"],
+        walk_result=row["walk_result"],
+        walk_error=row["walk_error"],
     )
 
 

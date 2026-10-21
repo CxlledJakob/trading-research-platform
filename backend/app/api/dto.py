@@ -23,6 +23,7 @@ from app.application.optimizer import (
     JobView,
     PointView,
     TermInput,
+    WalkView,
 )
 from app.application.overview import Overview, SettingsView, UpdateReport
 from app.application.research import (
@@ -473,6 +474,31 @@ class OosResponse(BaseModel):
     error: str | None
 
 
+class WalkFoldResponse(BaseModel):
+    fold: int
+    train_start: datetime
+    train_end: datetime
+    test_start: datetime
+    test_end: datetime
+    values: dict[str, Any] | None
+    train_score: str | None
+    oos_score: str | None
+    oos_valid: bool | None
+    oos_metrics: dict[str, str | None] | None
+    oos_error: str | None
+    error: str | None
+
+
+class WalkForwardResponse(BaseModel):
+    status: str
+    progress: int
+    train_bars: int | None
+    oos_bars: int | None
+    mean_oos_score: str | None
+    folds: list[WalkFoldResponse]
+    error: str | None
+
+
 class JobResponse(BaseModel):
     job_id: str
     strategy_id: str
@@ -502,6 +528,7 @@ class JobResponse(BaseModel):
     random_seed: bool
     split: SplitResponse | None = None
     oos: OosResponse | None = None
+    walk_forward: WalkForwardResponse | None = None
 
 
 def grid_preview_response(preview: GridPreview) -> GridPreviewResponse:
@@ -606,6 +633,43 @@ def job_response(view: JobView) -> JobResponse:
             metrics=None if job.oos_metrics is None else json.loads(job.oos_metrics),
             error=job.oos_error,
         ),
+        walk_forward=_walk_response(view.walk),
+    )
+
+
+def _walk_response(walk: WalkView | None) -> WalkForwardResponse | None:
+    if walk is None:
+        return None
+    return WalkForwardResponse(
+        status=walk.status,
+        progress=walk.progress,
+        train_bars=walk.train_bars,
+        oos_bars=walk.oos_bars,
+        mean_oos_score=None
+        if walk.mean_oos_score is None
+        else _score_text(walk.mean_oos_score),
+        folds=[
+            WalkFoldResponse(
+                fold=item.fold,
+                train_start=item.train_start,
+                train_end=item.train_end,
+                test_start=item.test_start,
+                test_end=item.test_end,
+                values=item.values,
+                train_score=None
+                if item.train_score is None
+                else _score_text(item.train_score),
+                oos_score=None
+                if item.oos_score is None
+                else _score_text(item.oos_score),
+                oos_valid=item.oos_valid,
+                oos_metrics=item.oos_metrics,
+                oos_error=item.oos_error,
+                error=item.error,
+            )
+            for item in walk.folds
+        ],
+        error=walk.error,
     )
 
 

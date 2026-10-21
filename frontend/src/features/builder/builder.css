@@ -694,11 +694,13 @@ tr.has-problem input,
   align-items: center;
 }
 
-.optimizer-holdout {
+.optimizer-holdout,
+.optimizer-walk {
   margin-top: 12px;
 }
 
-.optimizer-holdout h2 {
+.optimizer-holdout h2,
+.optimizer-walk h2 {
   font-size: 1rem;
   margin: 0 0 6px;
 }

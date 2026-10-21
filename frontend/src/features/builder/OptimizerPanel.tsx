@@ -16,6 +16,7 @@ import {
   listCandidates,
   listGrids,
   openHoldout,
+  openWalkForward,
   startGrid,
   type GridJob,
   type GridPreview,
@@ -198,6 +199,8 @@ export function OptimizerPanel({
   const jobId = job?.job_id ?? null;
   const finished = job?.status === "done";
   const running = job !== null && isActive(job);
+  const walkStatus = job?.walk_forward?.status ?? null;
+  const walking = walkStatus === "queued" || walkStatus === "running";
   useEffect(() => {
     if (jobId === null || !finished) {
       setPoints([]);
@@ -220,21 +223,23 @@ export function OptimizerPanel({
     };
   }, [jobId, finished]);
   useEffect(() => {
-    if (jobId === null || !running) {
+    if (jobId === null || (!running && !walking)) {
       return;
     }
     const timer = window.setInterval(() => {
       getGrid(jobId)
         .then((loaded) => {
           setJob(loaded);
-          if (!isActive(loaded)) {
+          const loadedWalk = loaded.walk_forward?.status;
+          const loadedWalking = loadedWalk === "queued" || loadedWalk === "running";
+          if (!isActive(loaded) && !loadedWalking) {
             void listGrids().then(setJobs);
           }
         })
         .catch(() => setMessage("Die API antwortet nicht."));
     }, POLL_MS);
     return () => window.clearInterval(timer);
-  }, [jobId, running]);
+  }, [jobId, running, walking]);
 
   function changeForm(patch: Partial<OptimizerForm>) {
     setForm({ ...form, ...patch });
@@ -315,6 +320,21 @@ export function OptimizerPanel({
     try {
       setJob(await openHoldout(job.job_id));
       setMessage("Holdout gespeichert.");
+    } catch (error) {
+      setMessage(errorText(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function startWalkForward() {
+    if (job === null) {
+      return;
+    }
+    setBusy(true);
+    try {
+      setJob(await openWalkForward(job.job_id));
+      setMessage("Walk-Forward gestartet.");
     } catch (error) {
       setMessage(errorText(error));
     } finally {
@@ -784,6 +804,7 @@ export function OptimizerPanel({
           busy={busy}
           onOpenCandidate={(candidate) => void openCandidate(candidate)}
           onHoldout={() => void openLockedHoldout()}
+          onWalk={() => void startWalkForward()}
         />
       ) : null}
       {points.length > 0 ? (
@@ -806,12 +827,14 @@ function JobDetail({
   busy,
   onOpenCandidate,
   onHoldout,
+  onWalk,
 }: {
   job: GridJob;
   assetLabel: (assetId: string) => string;
   busy: boolean;
   onOpenCandidate: (candidate: number) => void;
   onHoldout: () => void;
+  onWalk: () => void;
 }) {
   const metrics = resultMetrics(job, SHOWN_METRICS);
   const recommended = job.recommendation;
@@ -968,8 +991,113 @@ function JobDetail({
           </div>
         ) : null
       ) : null}
+      <WalkForwardPanel job={job} metrics={metrics} busy={busy} onStart={onWalk} />
     </section>
   );
+}
+
+function WalkForwardPanel({
+  job,
+  metrics,
+  busy,
+  onStart,
+}: {
+  job: GridJob;
+  metrics: readonly string[];
+  busy: boolean;
+  onStart: () => void;
+}) {
+  if (job.status !== "done") {
+    return null;
+  }
+  const walk = job.walk_forward;
+  return (
+    <div className="optimizer-walk">
+      <h2>Walk-Forward</h2>
+      {walk === null || walk.status === "failed" ? (
+        <>
+          {walk?.error ? <p className="builder-message">{walk.error}</p> : null}
+          <button type="button" disabled={busy} onClick={onStart}>
+            {walk?.status === "failed" ? "Walk-Forward erneut prüfen" : "Walk-Forward prüfen"}
+          </button>
+          <p className="builder-note">
+            Drei rollierende Falten. Jede sucht auf ihrem In-Sample neu und handelt nur das
+            folgende Fenster. Das In-Sample ist etwa doppelt so lang. Ein gesperrter Test bleibt
+            außen vor.
+          </p>
+        </>
+      ) : walk.status === "queued" || walk.status === "running" ? (
+        <p>Walk-Forward läuft · {walk.progress} von 3 Falten fertig</p>
+      ) : (
+        <>
+          <p>
+            {walk.mean_oos_score === null
+              ? "Keine Falte hat ein Out-of-Sample-Ergebnis."
+              : `Mittlerer Out-of-Sample-Score ${walk.mean_oos_score} aus ${
+                  walk.folds.filter((fold) => fold.oos_score !== null).length
+                } Falten. In-Sample ${walk.train_bars} Bars, Out-of-Sample ${walk.oos_bars} Bars.`}
+          </p>
+          <p className="builder-note">
+            Der Out-of-Sample-Score reiht das Fenster in die In-Sample-Kandidaten derselben Falte
+            ein, 0 ist der schlechteste und 1 der beste.
+          </p>
+          <table>
+            <thead>
+              <tr>
+                <th>Falte</th>
+                <th>In-Sample</th>
+                <th>Out-of-Sample</th>
+                <th>Parameter</th>
+                <th>Train-Score</th>
+                <th>OOS-Score</th>
+                {metrics.map((metric) => (
+                  <th key={metric}>{metricLabel(metric)}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {walk.folds.map((fold) => (
+                <tr key={fold.fold} className={fold.oos_valid === false ? "optimizer-invalid" : undefined}>
+                  <td>{fold.fold}</td>
+                  <td>
+                    {day(fold.train_start)} – {day(fold.train_end)}
+                  </td>
+                  <td>
+                    {day(fold.test_start)} – {day(fold.test_end)}
+                  </td>
+                  <td>{fold.error ?? parameterText(fold.values)}</td>
+                  <td>{fold.train_score ?? "–"}</td>
+                  <td>
+                    {fold.oos_error
+                      ? fold.oos_error
+                      : fold.oos_score === null
+                        ? "–"
+                        : `${fold.oos_score}${fold.oos_valid ? "" : " · ungültig"}`}
+                  </td>
+                  {fold.oos_error || fold.error ? (
+                    <td colSpan={metrics.length} />
+                  ) : (
+                    metrics.map((metric) => (
+                      <td key={metric}>{metricText(metric, fold.oos_metrics?.[metric])}</td>
+                    ))
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
+    </div>
+  );
+}
+
+function parameterText(values: Record<string, number | string | boolean> | null): string {
+  if (values === null) {
+    return "–";
+  }
+  return Object.entries(values)
+    .map(([name, value]) => `${name} = ${typeof value === "boolean" ? (value ? "Ja" : "Nein") : value}`)
+    .join(", ");
 }
 
 function JobList({

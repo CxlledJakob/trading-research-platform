@@ -93,6 +93,31 @@ export type HoldoutResult = {
   error: string | null;
 };
 
+export type WalkFold = {
+  fold: number;
+  train_start: string;
+  train_end: string;
+  test_start: string;
+  test_end: string;
+  values: Record<string, number | string | boolean> | null;
+  train_score: string | null;
+  oos_score: string | null;
+  oos_valid: boolean | null;
+  oos_metrics: Record<string, string | null> | null;
+  oos_error: string | null;
+  error: string | null;
+};
+
+export type WalkForward = {
+  status: "queued" | "running" | "done" | "failed";
+  progress: number;
+  train_bars: number | null;
+  oos_bars: number | null;
+  mean_oos_score: string | null;
+  folds: WalkFold[];
+  error: string | null;
+};
+
 export type GridJob = {
   job_id: string;
   strategy_id: string;
@@ -122,6 +147,7 @@ export type GridJob = {
   random_seed: boolean;
   split: SplitInfo | null;
   oos: HoldoutResult | null;
+  walk_forward: WalkForward | null;
 };
 
 export function checkGrid(body: GridRequest): Promise<GridPreview> {
@@ -154,6 +180,10 @@ export function listCandidates(jobId: string): Promise<CandidatePoint[]> {
 
 export function openHoldout(jobId: string): Promise<GridJob> {
   return apiPost(`/optimizations/${encodeURIComponent(jobId)}/holdout`, {});
+}
+
+export function openWalkForward(jobId: string): Promise<GridJob> {
+  return apiPost(`/optimizations/${encodeURIComponent(jobId)}/walk-forward`, {});
 }
 
 export function backtestCandidate(jobId: string, candidate: number): Promise<RunDetail> {

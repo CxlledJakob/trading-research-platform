@@ -328,6 +328,12 @@ def _router() -> APIRouter:
     ) -> JobResponse:
         return job_response(optimizer.holdout(job_id))
 
+    @router.post("/optimizations/{job_id}/walk-forward", response_model=JobResponse)
+    def open_walk_forward(
+        job_id: str, optimizer: Optimizer = Depends(_optimizer)
+    ) -> JobResponse:
+        return job_response(optimizer.walk_forward(job_id))
+
     @router.post(
         "/optimizations/{job_id}/candidates/{candidate}/backtest",
         response_model=RunDetailResponse,

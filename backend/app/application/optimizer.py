@@ -8,8 +8,11 @@ TPE search within a budget of candidates. A budget that covers the grid
 runs the grid. A TPE job without a seed draws one and stores it. The data
 basis is either the fixed 60/20/20 split, where the search sees only train,
 validation then selects the recommendation, and the test stays locked, or
-the whole period. The job stores the effective windows, so a candidate
-opened as a backtest reads exactly the bars the search used. Jobs run one
+the whole period. A finished job can run a separate walk-forward: three
+rolling folds search again and each trades only its following window. The
+locked test stays out of those folds. The job stores the effective windows,
+so a candidate opened as a backtest reads exactly the bars the search used.
+Jobs run one
 after another on a background thread; the candidates of a job run in
 low-priority worker processes. Each candidate is one compact row of values
 and metrics.
@@ -78,11 +81,13 @@ from app.domain.research.scoring import (
 )
 from app.domain.research.scoring import ranked as rank_scored
 from app.domain.research.split import split_counts
+from app.domain.research.walkforward import FoldWindow, walk_forward_windows
 from app.infrastructure.storage import open_storage
 from app.infrastructure.storage.optimizations import (
     DONE,
     FAILED,
     QUEUED,
+    RUNNING,
     StoredCandidate,
     StoredJob,
 )
@@ -218,6 +223,36 @@ class JobView:
     seed: int | None
     random_seed: bool
     split: SplitPreview | None = None
+    walk: WalkView | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class WalkFoldView:
+    fold: int
+    train_start: datetime
+    train_end: datetime
+    test_start: datetime
+    test_end: datetime
+    values: dict[str, Any] | None
+    train_score: Decimal | None
+    oos_score: Decimal | None
+    oos_valid: bool | None
+    oos_metrics: dict[str, str | None] | None
+    oos_error: str | None
+    error: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class WalkView:
+    """A separate robustness run. ``status`` follows the job status words."""
+
+    status: str
+    progress: int
+    train_bars: int | None
+    oos_bars: int | None
+    mean_oos_score: Decimal | None
+    folds: tuple[WalkFoldView, ...]
+    error: str | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -237,6 +272,28 @@ class _Prepared:
     validation: _Validation | None = None
 
 
+@dataclass(frozen=True, slots=True)
+class _FoldRun:
+    train: Plan
+    oos: Plan
+    train_start: datetime
+    train_end: datetime
+    test_start: datetime
+    test_end: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class _WalkRequest:
+    job_id: str
+    folds: tuple[_FoldRun, ...]
+    objective: Objective
+    constraints: tuple[Constraint, ...]
+    grid: ParameterSpace
+    new_search: Callable[[], Search]
+    train_bars: int
+    oos_bars: int
+
+
 class GridRunner:
     """One background thread that runs queued jobs in order."""
 
@@ -245,7 +302,7 @@ class GridRunner:
         self._workers = max(1, workers)
         self._clock = clock or _now
         self._queue: queue.Queue[
-            tuple[str, Plan, Search, _Validation | None] | None
+            tuple[str, Plan, Search, _Validation | None] | _WalkRequest | None
         ] = queue.Queue()
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
@@ -254,13 +311,20 @@ class GridRunner:
     def submit(
         self, job_id: str, plan: Plan, search: Search, validation: _Validation | None
     ) -> None:
+        self._ensure_thread()
+        self._queue.put((job_id, plan, search, validation))
+
+    def submit_walk(self, request: _WalkRequest) -> None:
+        self._ensure_thread()
+        self._queue.put(request)
+
+    def _ensure_thread(self) -> None:
         with self._lock:
             if self._thread is None:
                 self._thread = threading.Thread(
                     target=self._loop, name="grid-optimizer", daemon=True
                 )
                 self._thread.start()
-        self._queue.put((job_id, plan, search, validation))
 
     def wait_idle(self, timeout: float) -> bool:
         """Block until every submitted job finished. For tests."""
@@ -288,7 +352,10 @@ class GridRunner:
                 try:
                     if item is None:
                         return
-                    self._run(storage, *item)
+                    if isinstance(item, _WalkRequest):
+                        self._walk(storage, item)
+                    else:
+                        self._run(storage, *item)
                 finally:
                     self._queue.task_done()
         finally:
@@ -392,6 +459,99 @@ class GridRunner:
                         future.cancel()
 
             yield pooled
+
+    def _walk(self, storage: Storage, request: _WalkRequest) -> None:
+        """Search each fold, then trade only that fold's out-of-sample window."""
+        jobs = storage.optimizations
+        try:
+            if self._stop.is_set():
+                raise _Stopped
+            jobs.set_walk_running(request.job_id)
+            folds: list[dict[str, Any]] = []
+            scores: list[Decimal] = []
+            for index, fold in enumerate(request.folds, start=1):
+                if self._stop.is_set():
+                    raise _Stopped
+                outcome = self._walk_fold(request, fold, index)
+                folds.append(outcome)
+                if outcome["oos_score"] is not None:
+                    scores.append(Decimal(outcome["oos_score"]))
+                jobs.set_walk_progress(request.job_id, index)
+            mean = (
+                None
+                if not scores
+                else _four_digits(sum(scores, Decimal(0)) / len(scores))
+            )
+            jobs.set_walk_done(
+                request.job_id,
+                json.dumps(
+                    {
+                        "folds": folds,
+                        "mean_oos_score": mean,
+                        "oos_bars": request.oos_bars,
+                        "train_bars": request.train_bars,
+                    },
+                    sort_keys=True,
+                ),
+                len(folds),
+            )
+        except _Stopped:
+            self._walk_failed(jobs, request.job_id, "stopped with the server")
+        except Exception as exc:
+            _LOG.error("walk-forward failed job=%s", request.job_id, exc_info=exc)
+            self._walk_failed(jobs, request.job_id, str(exc) or "failed")
+
+    def _walk_fold(
+        self, request: _WalkRequest, fold: _FoldRun, index: int
+    ) -> dict[str, Any]:
+        values: dict[int, ParameterSet] = {}
+        collected: list[StoredCandidate] = []
+        search = request.new_search()
+        with self._executor(fold.train) as execute:
+            for batch in search.batches():
+                for number, candidate_values in batch:
+                    values[number] = candidate_values
+                finished = list(execute(batch))
+                collected.extend(finished)
+                search.tell(finished)
+        usable = [row for row in collected if row.error is None]
+        scored = rank_scored(
+            score(
+                request.objective,
+                request.constraints,
+                [(row.candidate, metric_values(row)) for row in usable],
+            )
+        )
+        chosen = recommend(scored[:TOP_CANDIDATES], scored, values, request.grid)
+        base = _fold_body(fold, index)
+        if chosen is None:
+            return {**base, "error": "no valid candidate"}
+        result = evaluate(fold.oos, chosen.candidate, values[chosen.candidate])
+        train_score = next(
+            item.score for item in scored if item.candidate == chosen.candidate
+        )
+        base["values"] = json.loads(
+            next(
+                row.parameters for row in collected if row.candidate == chosen.candidate
+            )
+        )
+        base["train_score"] = _four_digits(train_score)
+        if result.error is not None or result.metrics is None:
+            base["oos_error"] = result.error or "no metrics"
+            return base
+        population = [(row.candidate, metric_values(row)) for row in usable]
+        population.append((-1, parsed_metrics(result.metrics)))
+        oos_scored = score(request.objective, request.constraints, population)[-1]
+        base["oos_score"] = _four_digits(oos_scored.score)
+        base["oos_valid"] = oos_scored.valid
+        base["oos_metrics"] = json.loads(result.metrics)
+        return base
+
+    def _walk_failed(self, jobs: Any, job_id: str, error: str) -> None:
+        try:
+            jobs.set_walk_failed(job_id, error)
+        except Exception:
+            _LOG.error("could not store the walk-forward failure job=%s", job_id)
 
 
 class _Stopped(Exception):
@@ -515,6 +675,21 @@ class Optimizer:
                 raise InvalidRequest("the holdout is already stored")
         return self.job(job_id)
 
+    def walk_forward(self, job_id: str) -> JobView:
+        """Search three rolling folds. The locked test stays untouched."""
+        if self._runner is None:
+            raise InvalidRequest("the optimizer is not running")
+        job = self._job(job_id)
+        if job.status != DONE:
+            raise InvalidRequest("the walk-forward starts when the run has finished")
+        if job.walk_status in (QUEUED, RUNNING, DONE):
+            return self.job(job_id)
+        request = self._walk_request(job)
+        if not self._storage.optimizations.set_walk_queued(job_id):
+            return self.job(job_id)
+        self._runner.submit_walk(request)
+        return self.job(job_id)
+
     def backtest(self, job_id: str, candidate: int) -> StoredRun:
         job = self._job(job_id)
         stored = self._storage.optimizations.candidate(job_id, candidate)
@@ -580,6 +755,7 @@ class Optimizer:
             seed=config.get("seed"),
             random_seed=config.get("random_seed", False),
             split=window,
+            walk=_walk_view(job),
         )
 
     def _choose(
@@ -632,6 +808,67 @@ class Optimizer:
             ),
             costs=build_costs(CostInput(**config["costs"]), asset.currency),
             section=section,
+        )
+
+    def _walk_request(self, job: StoredJob) -> _WalkRequest:
+        config = json.loads(job.config)
+        objective, constraints = _stored_goal(config)
+        version = self._library.program(job.strategy_id, job.strategy_version)
+        base = space(version.parameters)
+        ranges = tuple(Range(**item) for item in config["ranges"])
+        grid = narrow(base, ranges)
+        asset = self._research.asset(job.asset_id)
+        sizing = SizingInput(**config["sizing"])
+        sizer = builder_sizer(
+            sizing.method,
+            sizing.compounding,
+            sizing.units,
+            sizing.amount,
+            sizing.percent,
+            sizing.stop,
+            asset.currency,
+        )
+        costs = build_costs(CostInput(**config["costs"]), asset.currency)
+        program = _program_text(version.program)
+        split = config.get("split")
+        span_end = (
+            job.period_end
+            if not isinstance(split, dict)
+            else datetime.fromisoformat(split["validation_end"])
+        )
+        daily, intraday = self._research.backtest_bars(
+            asset, job.period_start, span_end
+        )
+        try:
+            windows = walk_forward_windows(len(daily))
+        except ValueError as exc:
+            raise InvalidRequest(str(exc)) from exc
+        folds = tuple(
+            _fold_run(
+                asset, daily, intraday, span_end, program, base, sizer, costs, window
+            )
+            for window in windows
+        )
+        algorithm = config.get("algorithm", GRID)
+        seed = config.get("seed")
+        budget = job.total
+
+        def new_search() -> Search:
+            if algorithm == TPE:
+                if not isinstance(seed, int):
+                    raise InvalidRequest("a TPE run has no seed")
+                return TpeSearch(grid, budget, seed, objective, constraints)
+            return GridSearch(grid)
+
+        return _WalkRequest(
+            job.job_id,
+            folds,
+            objective,
+            constraints,
+            grid,
+            new_search,
+            windows[0].train_bars,
+            windows[0].test_bars,
         )
 
     def _tested(
@@ -940,6 +1177,121 @@ def _candidate_view(
         else validation is not None
         and validation.valid
         and row.validation_error is None,
+    )
+
+
+def _fold_run(
+    asset: Any,
+    daily: Sequence[Any],
+    intraday: Sequence[Any],
+    span_end: datetime,
+    program: str,
+    base: ParameterSpace,
+    sizer: Any,
+    costs: Any,
+    window: FoldWindow,
+) -> _FoldRun:
+    """Search plan sees only the in-sample bars. The out-of-sample plan uses
+    them as warmup and trades from the first out-of-sample bar."""
+    test_at = window.test_at
+    test_end_at = test_at + window.test_bars
+    train_start = daily[window.train_at].timestamp
+    test_start = daily[test_at].timestamp
+    train_end = _edge(daily, test_at, span_end)
+    test_end = _edge(daily, test_end_at, span_end)
+    shared = dict(
+        asset=asset,
+        program=program,
+        space=base,
+        sizer=sizer,
+        costs=costs,
+    )
+    return _FoldRun(
+        Plan(
+            **shared,
+            daily=tuple(daily[window.train_at : test_at]),
+            intraday=_between(intraday, train_start, train_end),
+        ),
+        Plan(
+            **shared,
+            daily=tuple(daily[window.train_at : test_end_at]),
+            intraday=_between(intraday, train_start, test_end),
+            section=window.train_bars,
+        ),
+        train_start,
+        train_end,
+        test_start,
+        test_end,
+    )
+
+
+def _edge(daily: Sequence[Any], index: int, span_end: datetime) -> datetime:
+    if index >= len(daily):
+        return span_end
+    return daily[index].timestamp - _TICK
+
+
+def _between(bars: Sequence[Any], start: datetime, end: datetime) -> tuple[Any, ...]:
+    return tuple(bar for bar in bars if start <= bar.timestamp <= end)
+
+
+def _fold_body(fold: _FoldRun, index: int) -> dict[str, Any]:
+    return {
+        "error": None,
+        "fold": index,
+        "oos_error": None,
+        "oos_metrics": None,
+        "oos_score": None,
+        "oos_valid": None,
+        "test_end": fold.test_end.isoformat(),
+        "test_start": fold.test_start.isoformat(),
+        "train_end": fold.train_end.isoformat(),
+        "train_score": None,
+        "train_start": fold.train_start.isoformat(),
+        "values": None,
+    }
+
+
+def _four_digits(value: Decimal) -> str:
+    return format(value.quantize(Decimal("0.0001")), "f")
+
+
+def _walk_view(job: StoredJob) -> WalkView | None:
+    if job.walk_status is None:
+        return None
+    if job.walk_status != DONE or not job.walk_result:
+        return WalkView(
+            job.walk_status, job.walk_progress, None, None, None, (), job.walk_error
+        )
+    raw = json.loads(job.walk_result)
+    mean = raw["mean_oos_score"]
+    return WalkView(
+        job.walk_status,
+        job.walk_progress,
+        raw["train_bars"],
+        raw["oos_bars"],
+        None if mean is None else Decimal(mean),
+        tuple(_fold_view(item) for item in raw["folds"]),
+        None,
+    )
+
+
+def _fold_view(raw: dict[str, Any]) -> WalkFoldView:
+    train_score = raw["train_score"]
+    oos_score = raw["oos_score"]
+    return WalkFoldView(
+        raw["fold"],
+        datetime.fromisoformat(raw["train_start"]),
+        datetime.fromisoformat(raw["train_end"]),
+        datetime.fromisoformat(raw["test_start"]),
+        datetime.fromisoformat(raw["test_end"]),
+        raw["values"],
+        None if train_score is None else Decimal(train_score),
+        None if oos_score is None else Decimal(oos_score),
+        raw["oos_valid"],
+        raw["oos_metrics"],
+        raw["oos_error"],
+        raw["error"],
     )
 
 

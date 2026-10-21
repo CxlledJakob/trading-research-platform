@@ -38,11 +38,13 @@ def _bar(day: int, close: str) -> Bar:
     )
 
 
-def _client(tmp_path, workers: int = 1) -> TestClient:
+def _client(
+    tmp_path, workers: int = 1, closes: tuple[str, ...] = _CLOSES
+) -> TestClient:
     storage = open_storage(tmp_path)
     storage.assets.insert(_ASSET)
     storage.write_bars(
-        tuple(_bar(day, close) for day, close in enumerate(_CLOSES, start=1))
+        tuple(_bar(day, close) for day, close in enumerate(closes, start=1))
     )
     return TestClient(create_app(storage, optimizer_workers=workers))
 
@@ -483,3 +485,87 @@ def test_unfinished_jobs_fail_after_a_restart(tmp_path) -> None:
         {"metric": "net_profit", "direction": "maximize", "weight": "1"}
     ]
     assert job["constraints"] == []
+    assert job["walk_forward"] is None
+
+
+def test_walk_forward_stays_outside_the_locked_test(tmp_path) -> None:
+    closes = tuple(str(100 + day) for day in range(15))
+    ranges = [{"name": "level", "minimum": "90", "maximum": "120", "step": "10"}]
+    with _client(tmp_path, closes=closes) as client:
+        strategy_id = _strategy(client)
+        started = client.post(
+            "/optimizations", json=_grid(strategy_id, ranges=ranges)
+        ).json()
+        job = _finished(client, started["job_id"])
+        missing = client.post("/optimizations/missing/walk-forward")
+        opened = client.post(f"/optimizations/{job['job_id']}/walk-forward")
+        assert opened.status_code == 200, opened.text
+        done = _finished(client, job["job_id"])
+        again = client.post(f"/optimizations/{job['job_id']}/walk-forward").json()
+        points = client.get(f"/optimizations/{job['job_id']}/candidates").json()
+
+    walk = done["walk_forward"]
+    assert missing.status_code == 404
+    assert walk["status"] == "done"
+    assert (walk["train_bars"], walk["oos_bars"]) == (6, 2)
+    assert len(walk["folds"]) == 3
+    holdout = datetime.fromisoformat(job["split"]["test_start"])
+    scores: list[Decimal] = []
+    previous_end = None
+    for fold in walk["folds"]:
+        assert fold["error"] is None
+        assert fold["oos_error"] is None
+        assert "level" in fold["values"]
+        assert fold["oos_metrics"]["net_profit"] is not None
+        start = datetime.fromisoformat(fold["test_start"])
+        end = datetime.fromisoformat(fold["test_end"])
+        assert end < holdout
+        if previous_end is not None:
+            assert previous_end + _TICK == start
+        previous_end = end
+        scores.append(Decimal(fold["oos_score"]))
+    mean = sum(scores, Decimal(0)) / len(scores)
+    assert Decimal(walk["mean_oos_score"]) == mean.quantize(Decimal("0.0001"))
+    assert again["walk_forward"] == walk
+    assert len(points) == 4
+
+
+def test_walk_forward_rejects_a_short_section(tmp_path) -> None:
+    with _client(tmp_path) as client:
+        strategy_id = _strategy(client)
+        started = client.post("/optimizations", json=_grid(strategy_id)).json()
+        job = _finished(client, started["job_id"])
+        blocked = client.post(f"/optimizations/{job['job_id']}/walk-forward")
+
+    assert blocked.status_code == 422
+    assert "at least 10" in blocked.text
+
+
+def test_walk_forward_reruns_tpe_on_the_full_period(tmp_path) -> None:
+    ranges = [{"name": "level", "minimum": "50", "maximum": "150", "step": "5"}]
+    with _client(tmp_path) as client:
+        strategy_id = _strategy(client)
+        started = client.post(
+            "/optimizations",
+            json=_grid(
+                strategy_id,
+                data_mode="full",
+                algorithm="tpe",
+                budget=4,
+                seed=7,
+                ranges=ranges,
+            ),
+        ).json()
+        job = _finished(client, started["job_id"])
+        opened = client.post(f"/optimizations/{job['job_id']}/walk-forward")
+        assert opened.status_code == 200, opened.text
+        done = _finished(client, job["job_id"])
+        points = client.get(f"/optimizations/{job['job_id']}/candidates").json()
+
+    walk = done["walk_forward"]
+    assert job["algorithm"] == "tpe"
+    assert job["total"] == 4
+    assert walk["status"] == "done"
+    assert (walk["train_bars"], walk["oos_bars"]) == (4, 2)
+    assert [fold["error"] for fold in walk["folds"]] == [None, None, None]
+    assert len(points) == 4
