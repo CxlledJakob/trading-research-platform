@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 
 import { seriesPath } from "../../services/market";
-import { buildChartModel, chartTime } from "./chartData";
+import { buildChartModel, chartTime, chartTimeframes } from "./chartData";
 
 it("keeps a daily session label on its UTC date", () => {
   expect(chartTime("2024-01-02T00:00:00+00:00", "1day")).toBe("2024-01-02");
@@ -9,6 +9,21 @@ it("keeps a daily session label on its UTC date", () => {
 
 it("keeps a four-hour bar on its UTC instant", () => {
   expect(chartTime("2024-01-02T08:00:00Z", "4h")).toBe(Date.parse("2024-01-02T08:00:00Z") / 1000);
+});
+
+it("keeps a five-minute bar on its UTC instant", () => {
+  expect(chartTime("2024-01-15T08:00:00Z", "5min")).toBe(
+    Date.parse("2024-01-15T08:00:00Z") / 1000,
+  );
+});
+
+it("offers five minutes only for a deep asset", () => {
+  expect(chartTimeframes(false).map((item) => item.value)).toEqual(["1day", "4h"]);
+  expect(chartTimeframes(true).map((item) => item.label)).toEqual([
+    "Daily",
+    "4 Stunden",
+    "5 Minuten",
+  ]);
 });
 
 it("drops warmup values and keeps the candle", () => {

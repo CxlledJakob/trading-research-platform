@@ -19,17 +19,22 @@ from app.domain.quantity import Quantity
 
 
 class Timeframe(enum.StrEnum):
-    """V1 bar sizes. One hour is outside V1."""
+    """Stored bar sizes.
+
+    One hour is outside V2. Five minutes are the deep-asset CSV import.
+    Backtests still signal on the daily bars.
+    """
 
     DAILY = "1day"
     H4 = "4h"
+    M5 = "5min"
 
     @classmethod
     def parse(cls, value: str) -> Timeframe:
         try:
             return cls(value)
         except ValueError as exc:
-            raise ValueError("timeframe must be 1day or 4h") from exc
+            raise ValueError("timeframe must be 1day, 4h, or 5min") from exc
 
 
 class Adjustment(enum.StrEnum):

@@ -187,7 +187,7 @@ class Research:
     ) -> BarSeriesView:
         asset = self._asset(asset_id)
         parsed = _timeframe(timeframe)
-        adjustment = series_adjustment(asset.asset_type)
+        adjustment = _stored_adjustment(asset, parsed)
         bars = self._read(asset, parsed, adjustment, start, end)
         return BarSeriesView(asset.asset_id, parsed, adjustment, bars)
 
@@ -429,6 +429,17 @@ def _text(value: str | None) -> str:
     if value is None:
         raise InvalidRequest("explicit costs are incomplete")
     return value
+
+
+def _stored_adjustment(asset: Asset, timeframe: Timeframe) -> Adjustment:
+    """Adjustment key for a stored series.
+
+    Five-minute bars are the raw CSV import. Daily and four-hour bars keep
+    the asset's own adjustment, so an index stays split-adjusted there.
+    """
+    if timeframe is Timeframe.M5:
+        return Adjustment.RAW
+    return series_adjustment(asset.asset_type)
 
 
 def _timeframe(value: str) -> Timeframe:

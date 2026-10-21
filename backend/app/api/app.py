@@ -44,6 +44,8 @@ from app.api.dto import (
     JobResponse,
     LibraryResponse,
     LibraryStrategyResponse,
+    MinuteImportRequest,
+    MinuteImportResponse,
     NewStrategyRequest,
     NewVersionRequest,
     PointResponse,
@@ -71,6 +73,7 @@ from app.api.dto import (
     job_response,
     library_response,
     library_strategy_response,
+    minute_import_response,
     point_response,
     rate_response,
     run_detail_response,
@@ -86,6 +89,7 @@ from app.application.errors import InvalidRequest, NotFound
 from app.application.experiments import Experiments
 from app.application.library import Library
 from app.application.manual import ManualBooks
+from app.application.minute_import import MinuteImports
 from app.application.optimizer import GridRunner, Optimizer, default_workers
 from app.application.overview import Workspace
 from app.application.research import Research
@@ -181,6 +185,19 @@ def _router() -> APIRouter:
         research: Research = Depends(_research),
     ) -> BarSeriesResponse:
         return bars_response(research.read_bars(asset_id, timeframe, start, end))
+
+    @router.post(
+        "/assets/{asset_id}/bars/import",
+        response_model=MinuteImportResponse,
+    )
+    def import_minute_bars(
+        asset_id: str,
+        body: MinuteImportRequest,
+        importer: MinuteImports = Depends(_minute_imports),
+    ) -> MinuteImportResponse:
+        return minute_import_response(
+            importer.import_csv(asset_id, body.timezone, body.broker, body.csv)
+        )
 
     @router.get("/assets/{asset_id}/analysis", response_model=AnalysisResponse)
     def get_analysis(
@@ -489,6 +506,10 @@ class _OneDatabaseUser:
 
 def _research(request: Request) -> Research:
     return Research(request.app.state.storage)
+
+
+def _minute_imports(request: Request) -> MinuteImports:
+    return MinuteImports(request.app.state.storage)
 
 
 def _library(request: Request) -> Library:

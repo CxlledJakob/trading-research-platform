@@ -25,8 +25,10 @@ from app.infrastructure.storage.schema import (
     SCHEMA_SQL,
     SERIES_UPDATES_SQL,
     SPLIT_SQL,
+    UNIVERSE_SQL,
     WALK_SQL,
 )
+from app.infrastructure.storage.updates import SeriesUpdate
 
 
 def _asset(symbol: str = "AAPL", currency: str = "USD") -> Asset:
@@ -299,7 +301,7 @@ def test_version_1_database_gains_the_update_log(tmp_path) -> None:
     ).fetchone()
     connection.close()
 
-    assert version == 14
+    assert version == 15
     assert table is not None
     assert runs is not None
 
@@ -321,7 +323,7 @@ def test_version_2_database_gains_the_run_tables(tmp_path) -> None:
     ).fetchone()
     connection.close()
 
-    assert version == 14
+    assert version == 15
     assert table is not None
 
 
@@ -345,7 +347,7 @@ def test_version_3_database_gains_the_manual_accounts(tmp_path) -> None:
     ).fetchone()
     connection.close()
 
-    assert version == 14
+    assert version == 15
     assert cash[0] == "10000"
     assert rate[0] == "1"
 
@@ -367,7 +369,7 @@ def test_version_4_database_gains_the_alert_tables(tmp_path) -> None:
     ).fetchone()
     connection.close()
 
-    assert version == 14
+    assert version == 15
     assert table is not None
 
 
@@ -388,7 +390,7 @@ def test_version_5_database_gains_the_strategy_source(tmp_path) -> None:
     columns = {row[1] for row in connection.execute("PRAGMA table_info(backtest_runs)")}
     connection.close()
 
-    assert version == 14
+    assert version == 15
     assert "strategy_source" in columns
 
 
@@ -420,7 +422,7 @@ def test_version_6_database_gains_the_strategy_library(tmp_path) -> None:
     columns = {row[1] for row in connection.execute("PRAGMA table_info(backtest_runs)")}
     connection.close()
 
-    assert version == 14
+    assert version == 15
     assert {"strategies", "strategy_versions"} <= tables
     assert {"library_strategy_id", "library_version"} <= columns
 
@@ -453,7 +455,7 @@ def test_version_seven_database_gains_optimizer_tables(tmp_path) -> None:
     }
     connection.close()
 
-    assert version == 14
+    assert version == 15
     assert {"optimizer_jobs", "optimizer_candidates"} <= tables
 
 
@@ -486,7 +488,7 @@ def test_version_eight_database_gains_the_split_columns(tmp_path) -> None:
     }
     connection.close()
 
-    assert version == 14
+    assert version == 15
     assert {"oos_candidate", "oos_metrics", "oos_error"} <= columns
     assert {"validation_metrics", "validation_error"} <= candidate
 
@@ -518,7 +520,7 @@ def test_version_nine_database_gains_the_walk_forward_columns(tmp_path) -> None:
     }
     connection.close()
 
-    assert version == 14
+    assert version == 15
     assert {"walk_status", "walk_progress", "walk_result", "walk_error"} <= columns
 
 
@@ -550,7 +552,7 @@ def test_version_ten_database_gains_the_monte_carlo_columns(tmp_path) -> None:
     }
     connection.close()
 
-    assert version == 14
+    assert version == 15
     assert {"monte_candidate", "monte_result", "monte_error"} <= columns
 
 
@@ -583,7 +585,7 @@ def test_version_eleven_database_gains_the_edge_columns(tmp_path) -> None:
     }
     connection.close()
 
-    assert version == 14
+    assert version == 15
     assert {"edge_candidate", "edge_result", "edge_error"} <= columns
 
 
@@ -615,7 +617,7 @@ def test_version_twelve_database_gains_the_experiment_table(tmp_path) -> None:
     tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master")}
     connection.close()
 
-    assert version == 14
+    assert version == 15
     assert "experiments" in tables
 
 
@@ -648,7 +650,7 @@ def test_version_thirteen_database_gains_the_universe_flags(tmp_path) -> None:
     columns = {row[1] for row in connection.execute("PRAGMA table_info(assets)")}
     connection.close()
 
-    assert version == 14
+    assert version == 15
     assert {
         "research_enabled",
         "optimization_enabled",
@@ -691,6 +693,76 @@ def test_opening_storage_names_a_curated_asset_once(tmp_path) -> None:
     assert kept.research_enabled is False
     assert renamed.name == "Apple Inc."
     assert renamed.research_enabled is True
+
+
+def test_version_fourteen_database_accepts_five_minute_updates(tmp_path) -> None:
+    path = tmp_path / "platform.sqlite"
+    connection = sqlite3.connect(path)
+    connection.executescript(
+        SCHEMA_SQL
+        + SERIES_UPDATES_SQL
+        + RUNS_SQL
+        + MANUAL_SQL
+        + ALERTS_SQL
+        + RUN_SOURCE_SQL
+        + LIBRARY_SQL
+        + OPTIMIZER_SQL
+        + SPLIT_SQL
+        + WALK_SQL
+        + MONTE_SQL
+        + EDGE_SQL
+        + EXPERIMENT_SQL
+        + UNIVERSE_SQL
+    )
+    connection.execute("PRAGMA user_version = 14")
+    connection.execute(
+        """
+        INSERT INTO assets (
+            asset_id, symbol, name, asset_type, currency, active,
+            research_enabled, optimization_enabled, deep_intraday_enabled
+        ) VALUES ('asset-ndx', 'NDX', 'NDX', 'INDEX', 'USD', 1, 1, 1, 1)
+        """
+    )
+    connection.execute(
+        """
+        INSERT INTO series_updates (
+            asset_id, timeframe, adjustment, source, updated_at,
+            bar_count, status, error
+        ) VALUES (
+            'asset-ndx', '1day', 'split', 'yfinance',
+            '2026-01-01T00:00:00Z', 10, 'updated', ''
+        )
+        """
+    )
+    connection.commit()
+    connection.close()
+
+    with open_storage(tmp_path) as storage:
+        daily = storage.updates.get(
+            AssetId.parse("asset-ndx"), Timeframe.DAILY, Adjustment.SPLIT
+        )
+        storage.updates.save(
+            SeriesUpdate(
+                asset_id=AssetId.parse("asset-ndx"),
+                timeframe=Timeframe.M5,
+                adjustment=Adjustment.RAW,
+                source="csv:mt5:icmarkets",
+                updated_at=datetime(2026, 10, 21, tzinfo=timezone.utc),
+                bar_count=2,
+                status="updated",
+                error="",
+            )
+        )
+        minute = storage.updates.get(
+            AssetId.parse("asset-ndx"), Timeframe.M5, Adjustment.RAW
+        )
+    connection = sqlite3.connect(path)
+    version = connection.execute("PRAGMA user_version").fetchone()[0]
+    connection.close()
+
+    assert version == 15
+    assert daily is not None and daily.bar_count == 10 and daily.source == "yfinance"
+    assert minute is not None and minute.bar_count == 2
 
 
 def test_unsupported_database_version_is_rejected(tmp_path) -> None:

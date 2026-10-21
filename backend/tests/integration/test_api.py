@@ -202,3 +202,95 @@ def test_research_query_lists_only_a_curated_asset(tmp_path) -> None:
     assert research[0]["optimization_enabled"] is True
     assert research[0]["deep_intraday_enabled"] is False
     assert listed[1]["research_enabled"] is False
+
+
+def test_a_deep_asset_imports_five_minute_bars_as_raw(tmp_path) -> None:
+    storage = open_storage(tmp_path)
+    ndx = Asset(
+        asset_id=AssetId.parse("asset-ndx"),
+        symbol="NDX",
+        name="Nasdaq-100",
+        asset_type=AssetType.INDEX,
+        currency=Currency.parse("USD"),
+        deep_intraday_enabled=True,
+    )
+    storage.assets.insert(ndx)
+    storage.assets.insert(_ASSET)
+    storage.write_bars(
+        (
+            Bar(
+                asset_id=ndx.asset_id,
+                timeframe=Timeframe.DAILY,
+                timestamp=datetime(2024, 1, 15, tzinfo=timezone.utc),
+                open=Money.of("100", "USD"),
+                high=Money.of("110", "USD"),
+                low=Money.of("90", "USD"),
+                close=Money.of("105", "USD"),
+                volume=Quantity.of("1"),
+                adjustment=Adjustment.SPLIT,
+                source="yfinance",
+            ),
+        )
+    )
+    app = create_app(storage)
+    first = (
+        "<DATE>\t<TIME>\t<OPEN>\t<HIGH>\t<LOW>\t<CLOSE>\t<TICKVOL>\t<VOL>\t<SPREAD>\n"
+        "2024.01.15\t10:00\t100\t110\t90\t105\t50\t7\t1\n"
+        "2024.01.15\t10:05\t105\t112\t100\t108\t40\t3\t1\n"
+    )
+    replacement = (
+        "<DATE>\t<TIME>\t<OPEN>\t<HIGH>\t<LOW>\t<CLOSE>\t<TICKVOL>\t<VOL>\t<SPREAD>\n"
+        "2024.01.15\t10:00\t100\t110\t90\t106\t50\t8\t1\n"
+    )
+
+    with TestClient(app) as client:
+        rejected = client.post(
+            "/assets/asset-sie/bars/import",
+            json={"timezone": "Europe/Athens", "broker": "icmarkets", "csv": first},
+        )
+        created = client.post(
+            "/assets/asset-ndx/bars/import",
+            json={"timezone": "Europe/Athens", "broker": "icmarkets", "csv": first},
+        )
+        body = created.json()
+        bars = client.get("/assets/asset-ndx/bars", params={"timeframe": "5min"}).json()
+        daily = client.get("/assets/asset-ndx/bars").json()
+        analysis = client.get(
+            "/assets/asset-ndx/analysis", params={"timeframe": "5min"}
+        )
+        updated = client.post(
+            "/assets/asset-ndx/bars/import",
+            json={
+                "timezone": "Europe/Athens",
+                "broker": "icmarkets",
+                "csv": replacement,
+            },
+        )
+        replaced = client.get(
+            "/assets/asset-ndx/bars", params={"timeframe": "5min"}
+        ).json()
+        other = client.post(
+            "/assets/asset-ndx/bars/import",
+            json={"timezone": "Europe/Athens", "broker": "pepperstone", "csv": first},
+        )
+
+    assert rejected.status_code == 422
+    assert rejected.json()["detail"] == "five-minute data is limited to the deep assets"
+    assert created.status_code == 200
+    assert body["timeframe"] == "5min"
+    assert body["adjustment"] == "raw"
+    assert body["source"] == "csv:mt5:icmarkets"
+    assert body["bar_count"] == 2
+    assert bars["adjustment"] == "raw"
+    assert bars["bars"][0]["timestamp"].startswith("2024-01-15T08:00:00")
+    assert bars["bars"][0]["volume"] == "7"
+    assert bars["bars"][0]["source"] == "csv:mt5:icmarkets"
+    assert daily["adjustment"] == "split"
+    assert daily["bars"][0]["source"] == "yfinance"
+    assert analysis.status_code == 200
+    assert updated.status_code == 200
+    assert updated.json()["bar_count"] == 2
+    assert replaced["bars"][0]["close"] == "106"
+    assert replaced["bars"][1]["close"] == "108"
+    assert other.status_code == 422
+    assert other.json()["detail"] == "this series already belongs to another source"

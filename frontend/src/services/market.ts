@@ -1,12 +1,22 @@
-import { apiGet } from "./client";
+import { apiGet, apiPost } from "./client";
 
-export type Timeframe = "1day" | "4h";
+export type Timeframe = "1day" | "4h" | "5min";
 
 export type AssetSummary = {
   asset_id: string;
   symbol: string;
   name: string;
   currency: string;
+  deep_intraday_enabled: boolean;
+};
+
+export type MinuteImport = {
+  timeframe: Timeframe;
+  adjustment: string;
+  source: string;
+  bar_count: number;
+  first: string;
+  last: string;
 };
 
 export type BarPoint = {
@@ -38,6 +48,19 @@ type AnalysisSeries = {
 
 export function listAssets(research = false): Promise<AssetSummary[]> {
   return apiGet(research ? "/assets?research=true" : "/assets");
+}
+
+export function importFiveMinute(
+  assetId: string,
+  timezone: string,
+  broker: string,
+  csv: string,
+): Promise<MinuteImport> {
+  return apiPost(`/assets/${encodeURIComponent(assetId)}/bars/import`, {
+    timezone,
+    broker,
+    csv,
+  });
 }
 
 export function getBars(

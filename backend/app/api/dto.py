@@ -17,6 +17,7 @@ from app.application.builder import BuilderCheck, ParameterInput
 from app.application.experiments import ExperimentView
 from app.application.library import LibraryOverview, StrategyView, VersionView
 from app.application.manual import BookView, PositionView, RateView
+from app.application.minute_import import MinuteImport
 from app.application.optimizer import (
     ConstraintInput,
     EdgeView,
@@ -947,6 +948,21 @@ class BarSeriesResponse(BaseModel):
     bars: list[BarPointResponse]
 
 
+class MinuteImportRequest(BaseModel):
+    timezone: str
+    broker: str
+    csv: str
+
+
+class MinuteImportResponse(BaseModel):
+    timeframe: str
+    adjustment: str
+    source: str
+    bar_count: int
+    first: datetime
+    last: datetime
+
+
 class AnalysisPointResponse(BaseModel):
     timestamp: datetime
     close: str | None
@@ -1122,6 +1138,17 @@ def asset_response(view: AssetView) -> AssetResponse:
             )
             for mapping in view.mappings
         ],
+    )
+
+
+def minute_import_response(imported: MinuteImport) -> MinuteImportResponse:
+    return MinuteImportResponse(
+        timeframe="5min",
+        adjustment="raw",
+        source=imported.source,
+        bar_count=imported.bar_count,
+        first=imported.first,
+        last=imported.last,
     )
 
 

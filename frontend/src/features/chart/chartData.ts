@@ -51,6 +51,19 @@ export type ChartModel = {
 const HISTOGRAM_UP = "#9dcea8";
 const HISTOGRAM_DOWN = "#d08b86";
 
+export function chartTimeframes(
+  deepIntraday: boolean,
+): { value: Timeframe; label: string }[] {
+  const frames: { value: Timeframe; label: string }[] = [
+    { value: "1day", label: "Daily" },
+    { value: "4h", label: "4 Stunden" },
+  ];
+  if (deepIntraday) {
+    frames.push({ value: "5min", label: "5 Minuten" });
+  }
+  return frames;
+}
+
 export function chartTime(timestamp: string, timeframe: Timeframe): ChartTime {
   if (timeframe === "1day") {
     return timestamp.slice(0, 10);

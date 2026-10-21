@@ -40,9 +40,10 @@ def test_naive_timestamp_is_rejected() -> None:
         to_utc(datetime(2026, 10, 14, 20, 0))
 
 
-def test_v1_timeframes_are_daily_and_four_hour() -> None:
-    assert {item.value for item in Timeframe} == {"1day", "4h"}
-    with pytest.raises(ValueError, match="1day or 4h"):
+def test_timeframes_are_daily_four_hour_and_five_minute() -> None:
+    assert {item.value for item in Timeframe} == {"1day", "4h", "5min"}
+    assert Timeframe.parse("5min") is Timeframe.M5
+    with pytest.raises(ValueError, match="1day, 4h, or 5min"):
         Timeframe.parse("1h")
 
 

@@ -1,9 +1,16 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useSearchParams } from "react-router-dom";
 
 import { ApiError } from "../../services/client";
-import { getAnalysis, getBars, listAssets, type AssetSummary, type Timeframe } from "../../services/market";
-import { buildChartModel, type ChartModel } from "./chartData";
+import {
+  getAnalysis,
+  getBars,
+  importFiveMinute,
+  listAssets,
+  type AssetSummary,
+  type Timeframe,
+} from "../../services/market";
+import { buildChartModel, chartTimeframes, type ChartModel } from "./chartData";
 import { PriceChart } from "./PriceChart";
 import "./chart.css";
 
@@ -17,6 +24,14 @@ export function ChartPage() {
   const [end, setEnd] = useState("");
   const [model, setModel] = useState<ChartModel | null>(null);
   const [message, setMessage] = useState("Assets werden geladen.");
+  const [notice, setNotice] = useState("");
+  const [zone, setZone] = useState("");
+  const [broker, setBroker] = useState("");
+  const [file, setFile] = useState<File | null>(null);
+  const [importing, setImporting] = useState(false);
+  const [reload, setReload] = useState(0);
+  const selected = assets.find((asset) => asset.asset_id === assetId);
+  const deep = selected?.deep_intraday_enabled === true;
 
   useEffect(() => {
     let active = true;
@@ -46,6 +61,15 @@ export function ChartPage() {
       active = false;
     };
   }, [requestedAsset]);
+
+  useEffect(() => {
+    if (!deep) {
+      setNotice("");
+      if (timeframe === "5min") {
+        setTimeframe("1day");
+      }
+    }
+  }, [deep, timeframe]);
 
   useEffect(() => {
     if (!assetId) {
@@ -84,7 +108,28 @@ export function ChartPage() {
     return () => {
       active = false;
     };
-  }, [assetId, timeframe, start, end]);
+  }, [assetId, timeframe, start, end, reload]);
+
+  async function onImport(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!assetId || file === null) {
+      setNotice("Bitte eine CSV-Datei wählen.");
+      return;
+    }
+    setImporting(true);
+    setNotice("");
+    try {
+      const csv = await file.text();
+      const imported = await importFiveMinute(assetId, zone, broker, csv);
+      setTimeframe("5min");
+      setReload((current) => current + 1);
+      setNotice(`Importiert: ${imported.bar_count} Kerzen, ${imported.source}.`);
+    } catch (error: unknown) {
+      setNotice(errorText(error));
+    } finally {
+      setImporting(false);
+    }
+  }
 
   return (
     <section className="page chart-page">
@@ -107,8 +152,11 @@ export function ChartPage() {
             value={timeframe}
             onChange={(event) => setTimeframe(event.target.value as Timeframe)}
           >
-            <option value="1day">Daily</option>
-            <option value="4h">4 Stunden</option>
+            {chartTimeframes(deep).map((frame) => (
+              <option key={frame.value} value={frame.value}>
+                {frame.label}
+              </option>
+            ))}
           </select>
         </label>
         <label>
@@ -120,9 +168,48 @@ export function ChartPage() {
           <input type="date" value={end} onChange={(event) => setEnd(event.target.value)} />
         </label>
       </form>
+      {deep ? (
+        <form className="chart-import" onSubmit={(event) => void onImport(event)}>
+          <label>
+            CSV
+            <input
+              type="file"
+              accept=".csv,text/csv"
+              onChange={(event) => setFile(event.target.files?.[0] ?? null)}
+            />
+          </label>
+          <label>
+            Zeitzone
+            <input
+              value={zone}
+              placeholder="Europe/Athens"
+              onChange={(event) => setZone(event.target.value)}
+            />
+          </label>
+          <label>
+            Broker
+            <input
+              value={broker}
+              placeholder="icmarkets"
+              onChange={(event) => setBroker(event.target.value)}
+            />
+          </label>
+          <button type="submit" disabled={importing}>
+            5 Minuten importieren
+          </button>
+        </form>
+      ) : null}
       <p className="chart-note">
-        Die Zeitachse zeigt die gespeicherte UTC-Zeit. Eine Tageskerze liegt auf ihrer Sitzungsmarke.
+        Die Zeitachse zeigt die gespeicherte UTC-Zeit. Eine Tageskerze liegt auf ihrer
+        Sitzungsmarke.
       </p>
+      {deep ? (
+        <p className="chart-note">
+          Die Zeit in der Datei ist die Öffnungszeit der Kerze in der Broker-Zeitzone.
+          Tick-Volumen wird nicht übernommen.
+        </p>
+      ) : null}
+      {notice ? <p className="chart-message">{notice}</p> : null}
       <ul className="chart-legend">
         <li>
           <span className="swatch swatch-sma50" /> SMA 50
@@ -139,4 +226,19 @@ export function ChartPage() {
       {model ? <PriceChart model={model} timeframe={timeframe} /> : null}
     </section>
   );
+}
+
+function errorText(error: unknown): string {
+  if (!(error instanceof ApiError)) {
+    return "Die API antwortet nicht.";
+  }
+  try {
+    const body = JSON.parse(error.message) as { detail?: string };
+    if (body.detail) {
+      return body.detail;
+    }
+  } catch {
+    return error.message;
+  }
+  return "Die API antwortet nicht.";
 }

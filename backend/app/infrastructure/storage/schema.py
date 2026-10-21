@@ -1,6 +1,6 @@
 """SQLite schema for asset master data, provider mappings, and update state."""
 
-SCHEMA_VERSION = 14
+SCHEMA_VERSION = 15
 
 SCHEMA_SQL = """
 CREATE TABLE assets (
@@ -273,6 +273,28 @@ CREATE TABLE experiments (
     created_at TEXT NOT NULL,
     record TEXT NOT NULL
 );
+"""
+
+MINUTE_SQL = """
+CREATE TABLE series_updates_v15 (
+    asset_id TEXT NOT NULL REFERENCES assets(asset_id),
+    timeframe TEXT NOT NULL CHECK (timeframe IN ('1day', '4h', '5min')),
+    adjustment TEXT NOT NULL CHECK (adjustment IN ('raw', 'split', 'other')),
+    source TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    bar_count INTEGER NOT NULL CHECK (bar_count >= 0),
+    status TEXT NOT NULL CHECK (status IN ('updated', 'failed', 'skipped')),
+    error TEXT NOT NULL,
+    PRIMARY KEY (asset_id, timeframe, adjustment)
+);
+INSERT INTO series_updates_v15 (
+    asset_id, timeframe, adjustment, source, updated_at, bar_count, status, error
+)
+SELECT
+    asset_id, timeframe, adjustment, source, updated_at, bar_count, status, error
+FROM series_updates;
+DROP TABLE series_updates;
+ALTER TABLE series_updates_v15 RENAME TO series_updates;
 """
 
 UNIVERSE_SQL = """
