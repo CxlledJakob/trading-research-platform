@@ -16,6 +16,7 @@ import {
   listCandidates,
   listGrids,
   openHoldout,
+  openMonteCarlo,
   openWalkForward,
   startGrid,
   type GridJob,
@@ -335,6 +336,21 @@ export function OptimizerPanel({
     try {
       setJob(await openWalkForward(job.job_id));
       setMessage("Walk-Forward gestartet.");
+    } catch (error) {
+      setMessage(errorText(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function startMonteCarlo() {
+    if (job === null) {
+      return;
+    }
+    setBusy(true);
+    try {
+      setJob(await openMonteCarlo(job.job_id));
+      setMessage("Monte Carlo gespeichert.");
     } catch (error) {
       setMessage(errorText(error));
     } finally {
@@ -805,6 +821,7 @@ export function OptimizerPanel({
           onOpenCandidate={(candidate) => void openCandidate(candidate)}
           onHoldout={() => void openLockedHoldout()}
           onWalk={() => void startWalkForward()}
+          onMonte={() => void startMonteCarlo()}
         />
       ) : null}
       {points.length > 0 ? (
@@ -828,6 +845,7 @@ function JobDetail({
   onOpenCandidate,
   onHoldout,
   onWalk,
+  onMonte,
 }: {
   job: GridJob;
   assetLabel: (assetId: string) => string;
@@ -835,6 +853,7 @@ function JobDetail({
   onOpenCandidate: (candidate: number) => void;
   onHoldout: () => void;
   onWalk: () => void;
+  onMonte: () => void;
 }) {
   const metrics = resultMetrics(job, SHOWN_METRICS);
   const recommended = job.recommendation;
@@ -992,6 +1011,7 @@ function JobDetail({
         ) : null
       ) : null}
       <WalkForwardPanel job={job} metrics={metrics} busy={busy} onStart={onWalk} />
+      <MonteCarloPanel job={job} busy={busy} onStart={onMonte} />
     </section>
   );
 }
@@ -1089,6 +1109,94 @@ function WalkForwardPanel({
       )}
     </div>
   );
+}
+
+function MonteCarloPanel({
+  job,
+  busy,
+  onStart,
+}: {
+  job: GridJob;
+  busy: boolean;
+  onStart: () => void;
+}) {
+  if (job.status !== "done") {
+    return null;
+  }
+  const monte = job.monte_carlo;
+  const peak =
+    monte === null ? 1 : Math.max(...monte.bins.map((bin) => bin.count), 1);
+  return (
+    <div className="optimizer-monte">
+      <h2>Monte Carlo</h2>
+      {monte === null ? (
+        job.recommendation === null ? (
+          <p className="builder-note">Ohne empfohlenen Kandidaten gibt es keine Stichprobe.</p>
+        ) : (
+          <>
+            <button type="button" disabled={busy} onClick={onStart}>
+              Monte Carlo prüfen
+            </button>
+            <p className="builder-note">
+              Zieht die geschlossenen Positionen des empfohlenen Kandidaten auf dem Suchfenster
+              5.000-mal mit Zurücklegen. Das Startkapital ist das des Backtests. Eine offene
+              Position am Ende zählt nicht. Der gesperrte Test bleibt zu.
+            </p>
+          </>
+        )
+      ) : monte.ending === null || monte.max_drawdown === null ? (
+        <p className="builder-message">{monte.error ?? "Keine Verteilung."}</p>
+      ) : (
+        <>
+          <p>
+            {monte.trades} geschlossene Positionen, {monte.simulations} Ziehungen.
+            Verlustwahrscheinlichkeit {asPercent(monte.loss_probability)}.
+          </p>
+          <p>
+            {`Endkapital: schlechtestes ${asMoney(monte.ending.minimum)} · 5 % ${asMoney(monte.ending.p05)} · Median ${asMoney(monte.ending.p50)} · 95 % ${asMoney(monte.ending.p95)} · bestes ${asMoney(monte.ending.maximum)}`}
+          </p>
+          <p>
+            {`Max. Drawdown: kleinster ${asPercent(monte.max_drawdown.minimum)} · 5 % ${asPercent(monte.max_drawdown.p05)} · Median ${asPercent(monte.max_drawdown.p50)} · 95 % ${asPercent(monte.max_drawdown.p95)} · größter ${asPercent(monte.max_drawdown.maximum)}`}
+          </p>
+          <div>
+            {monte.bins.map((bin) => (
+              <div key={`${bin.low}-${bin.high}`} className="optimizer-monte-bin">
+                <span>
+                  {asMoney(bin.low)} – {asMoney(bin.high)}
+                </span>
+                <span className="optimizer-rank-track">
+                  <span
+                    className="optimizer-rank-bar"
+                    style={{ width: `${(bin.count / peak) * 100}%` }}
+                  />
+                </span>
+                <span>{bin.count}</span>
+              </div>
+            ))}
+          </div>
+          <p className="builder-note">
+            Verteilung des Endkapitals. Das ist eine Stichprobe, kein Signifikanztest.
+          </p>
+        </>
+      )}
+    </div>
+  );
+}
+
+function asMoney(value: string | null): string {
+  if (value === null) {
+    return "–";
+  }
+  const number = Number(value);
+  return Number.isFinite(number) ? number.toFixed(2) : value;
+}
+
+function asPercent(value: string | null): string {
+  if (value === null) {
+    return "–";
+  }
+  const number = Number(value);
+  return Number.isFinite(number) ? `${(number * 100).toFixed(2)} %` : value;
 }
 
 function parameterText(values: Record<string, number | string | boolean> | null): string {

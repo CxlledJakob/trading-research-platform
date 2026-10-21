@@ -334,6 +334,12 @@ def _router() -> APIRouter:
     ) -> JobResponse:
         return job_response(optimizer.walk_forward(job_id))
 
+    @router.post("/optimizations/{job_id}/monte-carlo", response_model=JobResponse)
+    def open_monte_carlo(
+        job_id: str, optimizer: Optimizer = Depends(_optimizer)
+    ) -> JobResponse:
+        return job_response(optimizer.monte_carlo(job_id))
+
     @router.post(
         "/optimizations/{job_id}/candidates/{candidate}/backtest",
         response_model=RunDetailResponse,

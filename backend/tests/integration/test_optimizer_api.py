@@ -49,12 +49,14 @@ def _client(
     return TestClient(create_app(storage, optimizer_workers=workers))
 
 
-def _strategy(client: TestClient, parameters: list | None = None) -> str:
+def _strategy(
+    client: TestClient, parameters: list | None = None, program: dict | None = None
+) -> str:
     created = client.post(
         "/library",
         json={
             "name": "Schwelle",
-            "program": _PROGRAM,
+            "program": _PROGRAM if program is None else program,
             "parameters": _PARAMETERS if parameters is None else parameters,
         },
     )
@@ -486,6 +488,7 @@ def test_unfinished_jobs_fail_after_a_restart(tmp_path) -> None:
     ]
     assert job["constraints"] == []
     assert job["walk_forward"] is None
+    assert job["monte_carlo"] is None
 
 
 def test_walk_forward_stays_outside_the_locked_test(tmp_path) -> None:
@@ -569,3 +572,55 @@ def test_walk_forward_reruns_tpe_on_the_full_period(tmp_path) -> None:
     assert (walk["train_bars"], walk["oos_bars"]) == (4, 2)
     assert [fold["error"] for fold in walk["folds"]] == [None, None, None]
     assert len(points) == 4
+
+
+_ROUND_TRIP = {
+    "ir_version": 1,
+    "body": [
+        {
+            "type": "if",
+            "condition": {
+                "type": "compare",
+                "op": ">",
+                "left": {"type": "price", "field": "close", "offset": 0},
+                "right": {"type": "param", "name": "level"},
+            },
+            "then": [{"type": "buy"}],
+            "else": [{"type": "close"}],
+        }
+    ],
+}
+
+
+def test_monte_carlo_bootstraps_the_recommended_candidate(tmp_path) -> None:
+    ranges = [{"name": "level", "minimum": "100", "maximum": "110", "step": "10"}]
+    with _client(tmp_path) as client:
+        strategy_id = _strategy(client, program=_ROUND_TRIP)
+        started = client.post(
+            "/optimizations",
+            json=_grid(strategy_id, data_mode="full", ranges=ranges),
+        ).json()
+        job = _finished(client, started["job_id"])
+        before = client.get("/backtests").json()
+        missing = client.post("/optimizations/missing/monte-carlo")
+        opened = client.post(f"/optimizations/{job['job_id']}/monte-carlo")
+        assert opened.status_code == 200, opened.text
+        done = client.get(f"/optimizations/{job['job_id']}").json()
+        again = client.post(f"/optimizations/{job['job_id']}/monte-carlo").json()
+        after = client.get("/backtests").json()
+
+    monte = done["monte_carlo"]
+    ending = monte["ending"]
+    assert missing.status_code == 404
+    assert monte["candidate"] == job["recommendation"]["candidate"]
+    assert monte["error"] is None
+    assert monte["simulations"] == 5000
+    assert monte["trades"] >= 2
+    assert Decimal(ending["minimum"]) <= Decimal(ending["p05"])
+    assert Decimal(ending["p05"]) <= Decimal(ending["p50"])
+    assert Decimal(ending["p50"]) <= Decimal(ending["p95"])
+    assert Decimal(ending["p95"]) <= Decimal(ending["maximum"])
+    assert Decimal(0) <= Decimal(monte["loss_probability"]) <= Decimal(1)
+    assert sum(item["count"] for item in monte["bins"]) == 5000
+    assert again["monte_carlo"] == monte
+    assert after == before

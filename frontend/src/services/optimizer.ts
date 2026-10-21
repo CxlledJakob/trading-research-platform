@@ -118,6 +118,29 @@ export type WalkForward = {
   error: string | null;
 };
 
+export type Quantiles = {
+  minimum: string;
+  p05: string;
+  p50: string;
+  p95: string;
+  maximum: string;
+};
+
+export type MonteCarloBin = { low: string; high: string; count: number };
+
+export type MonteCarlo = {
+  candidate: number;
+  error: string | null;
+  seed: number | null;
+  simulations: number | null;
+  trades: number | null;
+  starting: string | null;
+  loss_probability: string | null;
+  ending: Quantiles | null;
+  max_drawdown: Quantiles | null;
+  bins: MonteCarloBin[];
+};
+
 export type GridJob = {
   job_id: string;
   strategy_id: string;
@@ -148,6 +171,7 @@ export type GridJob = {
   split: SplitInfo | null;
   oos: HoldoutResult | null;
   walk_forward: WalkForward | null;
+  monte_carlo: MonteCarlo | null;
 };
 
 export function checkGrid(body: GridRequest): Promise<GridPreview> {
@@ -184,6 +208,10 @@ export function openHoldout(jobId: string): Promise<GridJob> {
 
 export function openWalkForward(jobId: string): Promise<GridJob> {
   return apiPost(`/optimizations/${encodeURIComponent(jobId)}/walk-forward`, {});
+}
+
+export function openMonteCarlo(jobId: string): Promise<GridJob> {
+  return apiPost(`/optimizations/${encodeURIComponent(jobId)}/monte-carlo`, {});
 }
 
 export function backtestCandidate(jobId: string, candidate: number): Promise<RunDetail> {

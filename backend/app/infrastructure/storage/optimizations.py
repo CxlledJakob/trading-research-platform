@@ -44,6 +44,9 @@ class StoredJob:
     walk_progress: int = 0
     walk_result: str | None = None
     walk_error: str | None = None
+    monte_candidate: int | None = None
+    monte_result: str | None = None
+    monte_error: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -60,7 +63,8 @@ _JOB_COLUMNS = """
     job_id, strategy_id, strategy_version, asset_id, data_mode, period_start,
     period_end, config, status, total, done, error, created_at, finished_at,
     oos_candidate, oos_metrics, oos_error,
-    walk_status, walk_progress, walk_result, walk_error
+    walk_status, walk_progress, walk_result, walk_error,
+    monte_candidate, monte_result, monte_error
 """
 
 
@@ -71,7 +75,9 @@ class SqliteOptimizationRepository:
     def insert(self, job: StoredJob) -> None:
         self._connection.execute(
             f"INSERT INTO optimizer_jobs ({_JOB_COLUMNS}) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "VALUES ("
+            "?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?"
+            ")",
             (
                 job.job_id,
                 job.strategy_id,
@@ -94,6 +100,9 @@ class SqliteOptimizationRepository:
                 job.walk_progress,
                 job.walk_result,
                 job.walk_error,
+                job.monte_candidate,
+                job.monte_result,
+                job.monte_error,
             ),
         )
         self._connection.commit()
@@ -182,6 +191,21 @@ class SqliteOptimizationRepository:
             WHERE job_id = ? AND oos_candidate IS NULL
             """,
             (candidate, metrics, error, job_id),
+        )
+        self._connection.commit()
+        return updated.rowcount == 1
+
+    def set_monte(
+        self, job_id: str, candidate: int, result: str | None, error: str | None
+    ) -> bool:
+        """Store the bootstrap once. Returns false when one is already stored."""
+        updated = self._connection.execute(
+            """
+            UPDATE optimizer_jobs
+            SET monte_candidate = ?, monte_result = ?, monte_error = ?
+            WHERE job_id = ? AND monte_candidate IS NULL
+            """,
+            (candidate, result, error, job_id),
         )
         self._connection.commit()
         return updated.rowcount == 1
@@ -326,6 +350,9 @@ def _job(row: sqlite3.Row) -> StoredJob:
         walk_progress=row["walk_progress"],
         walk_result=row["walk_result"],
         walk_error=row["walk_error"],
+        monte_candidate=row["monte_candidate"],
+        monte_result=row["monte_result"],
+        monte_error=row["monte_error"],
     )
 
 

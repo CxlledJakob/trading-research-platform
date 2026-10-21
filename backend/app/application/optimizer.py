@@ -10,12 +10,12 @@ basis is either the fixed 60/20/20 split, where the search sees only train,
 validation then selects the recommendation, and the test stays locked, or
 the whole period. A finished job can run a separate walk-forward: three
 rolling folds search again and each trades only its following window. The
-locked test stays out of those folds. The job stores the effective windows,
-so a candidate opened as a backtest reads exactly the bars the search used.
-Jobs run one
-after another on a background thread; the candidates of a job run in
-low-priority worker processes. Each candidate is one compact row of values
-and metrics.
+locked test stays out of those folds. A finished job can also bootstrap the
+closed trades of the recommended candidate on the search window. The job
+stores the effective windows, so a candidate opened as a backtest reads
+exactly the bars the search used. Jobs run one after another on a background
+thread; the candidates of a job run in low-priority worker processes. Each
+candidate is one compact row of values and metrics.
 """
 
 from __future__ import annotations
@@ -54,6 +54,8 @@ from app.application.search import (
     parsed_metrics,
 )
 from app.application.strategies import CostInput, SizingInput, StrategyInput
+from app.domain.backtesting.engine import run_backtest
+from app.domain.performance import build_report
 from app.domain.research.experiment import TOP_CANDIDATES, Algorithm
 from app.domain.research.grid import (
     MAX_CANDIDATES,
@@ -61,6 +63,7 @@ from app.domain.research.grid import (
     check_size,
     narrow,
 )
+from app.domain.research.montecarlo import Bin, MonteCarlo, Quantiles, bootstrap
 from app.domain.research.objective import (
     Bound,
     Constraint,
@@ -82,6 +85,7 @@ from app.domain.research.scoring import (
 from app.domain.research.scoring import ranked as rank_scored
 from app.domain.research.split import split_counts
 from app.domain.research.walkforward import FoldWindow, walk_forward_windows
+from app.domain.strategy.ir import IrStrategy, loads
 from app.infrastructure.storage import open_storage
 from app.infrastructure.storage.optimizations import (
     DONE,
@@ -224,6 +228,7 @@ class JobView:
     random_seed: bool
     split: SplitPreview | None = None
     walk: WalkView | None = None
+    monte: MonteCarloView | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -253,6 +258,15 @@ class WalkView:
     mean_oos_score: Decimal | None
     folds: tuple[WalkFoldView, ...]
     error: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class MonteCarloView:
+    """Bootstrap of the recommended candidate. ``result`` is absent when it failed."""
+
+    candidate: int
+    error: str | None
+    result: MonteCarlo | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -690,6 +704,38 @@ class Optimizer:
         self._runner.submit_walk(request)
         return self.job(job_id)
 
+    def monte_carlo(self, job_id: str) -> JobView:
+        """Bootstrap the recommended candidate on the search window."""
+        job = self._job(job_id)
+        if job.status != DONE:
+            raise InvalidRequest("monte carlo starts when the run has finished")
+        view = self.job(job_id)
+        chosen = view.recommendation
+        if job.monte_candidate is not None:
+            if chosen is None or chosen.candidate != job.monte_candidate:
+                raise InvalidRequest("monte carlo is already stored")
+            return view
+        if chosen is None:
+            raise InvalidRequest("monte carlo starts for the recommended candidate")
+        pnls, starting = self._closed_trades(job, chosen.candidate)
+        if len(pnls) < 2:
+            raise InvalidRequest("the recommended candidate closed fewer than 2 trades")
+        config = json.loads(job.config)
+        seed = config.get("seed")
+        used = seed if isinstance(seed, int) and seed >= 0 else 0
+        try:
+            result = bootstrap(pnls, starting, used)
+        except ValueError as exc:
+            raise InvalidRequest(str(exc)) from exc
+        saved = self._storage.optimizations.set_monte(
+            job_id, chosen.candidate, _monte_json(result), None
+        )
+        if not saved:
+            job = self._job(job_id)
+            if job.monte_candidate != chosen.candidate:
+                raise InvalidRequest("monte carlo is already stored")
+        return self.job(job_id)
+
     def backtest(self, job_id: str, candidate: int) -> StoredRun:
         job = self._job(job_id)
         stored = self._storage.optimizations.candidate(job_id, candidate)
@@ -756,6 +802,7 @@ class Optimizer:
             random_seed=config.get("random_seed", False),
             split=window,
             walk=_walk_view(job),
+            monte=_monte_view(job),
         )
 
     def _choose(
@@ -809,6 +856,53 @@ class Optimizer:
             costs=build_costs(CostInput(**config["costs"]), asset.currency),
             section=section,
         )
+
+    def _closed_trades(
+        self, job: StoredJob, candidate: int
+    ) -> tuple[tuple[Decimal, ...], Decimal]:
+        """Net results of closed positions on the search window, and the start."""
+        stored = self._storage.optimizations.candidate(job.job_id, candidate)
+        if stored is None:
+            raise NotFound("candidate does not exist")
+        if stored.error is not None:
+            raise InvalidRequest("the recommended candidate did not finish")
+        config = json.loads(job.config)
+        version = self._library.program(job.strategy_id, job.strategy_version)
+        base = space(version.parameters)
+        asset = self._research.asset(job.asset_id)
+        sizing = SizingInput(**config["sizing"])
+        daily, intraday = self._research.backtest_bars(
+            asset, job.period_start, job.period_end
+        )
+        values = parameter_set(base, json.loads(stored.parameters))
+        strategy = IrStrategy(loads(_program_text(version.program)), base, values)
+        try:
+            result = run_backtest(
+                asset,
+                daily,
+                strategy,
+                build_costs(CostInput(**config["costs"]), asset.currency),
+                intraday=intraday,
+                strategy_version=strategy.version,
+                sizer=builder_sizer(
+                    sizing.method,
+                    sizing.compounding,
+                    sizing.units,
+                    sizing.amount,
+                    sizing.percent,
+                    sizing.stop,
+                    asset.currency,
+                ),
+            )
+            report = build_report(result, daily)
+        except (TypeError, ValueError) as exc:
+            raise InvalidRequest(str(exc)) from exc
+        closed = tuple(
+            trade.net_pnl.amount
+            for trade in report.trades
+            if trade.closed and trade.net_pnl is not None
+        )
+        return closed, report.metrics.starting.amount
 
     def _walk_request(self, job: StoredJob) -> _WalkRequest:
         config = json.loads(job.config)
@@ -1254,6 +1348,74 @@ def _fold_body(fold: _FoldRun, index: int) -> dict[str, Any]:
 
 def _four_digits(value: Decimal) -> str:
     return format(value.quantize(Decimal("0.0001")), "f")
+
+
+def _monte_json(result: MonteCarlo) -> str:
+    return json.dumps(
+        {
+            "bins": [
+                {
+                    "count": item.count,
+                    "high": format(item.high, "f"),
+                    "low": format(item.low, "f"),
+                }
+                for item in result.bins
+            ],
+            "ending": _quantile_json(result.ending),
+            "loss_probability": format(result.loss_probability, "f"),
+            "max_drawdown": _quantile_json(result.max_drawdown),
+            "seed": result.seed,
+            "simulations": result.simulations,
+            "starting": format(result.starting, "f"),
+            "trades": result.trades,
+        },
+        sort_keys=True,
+    )
+
+
+def _quantile_json(value: Any) -> dict[str, str]:
+    return {
+        "max": format(value.maximum, "f"),
+        "min": format(value.minimum, "f"),
+        "p05": format(value.p05, "f"),
+        "p50": format(value.p50, "f"),
+        "p95": format(value.p95, "f"),
+    }
+
+
+def _monte_view(job: StoredJob) -> MonteCarloView | None:
+    if job.monte_candidate is None:
+        return None
+    if job.monte_error or not job.monte_result:
+        return MonteCarloView(job.monte_candidate, job.monte_error, None)
+    raw = json.loads(job.monte_result)
+    return MonteCarloView(job.monte_candidate, None, _monte_result(raw))
+
+
+def _monte_result(raw: dict[str, Any]) -> MonteCarlo:
+    return MonteCarlo(
+        raw["seed"],
+        raw["simulations"],
+        raw["trades"],
+        Decimal(raw["starting"]),
+        Decimal(raw["loss_probability"]),
+        _quantiles(raw["ending"]),
+        _quantiles(raw["max_drawdown"]),
+        tuple(
+            Bin(Decimal(item["low"]), Decimal(item["high"]), item["count"])
+            for item in raw["bins"]
+        ),
+    )
+
+
+def _quantiles(item: dict[str, str]) -> Quantiles:
+    return Quantiles(
+        Decimal(item["min"]),
+        Decimal(item["p05"]),
+        Decimal(item["p50"]),
+        Decimal(item["p95"]),
+        Decimal(item["max"]),
+    )
 
 
 def _walk_view(job: StoredJob) -> WalkView | None:

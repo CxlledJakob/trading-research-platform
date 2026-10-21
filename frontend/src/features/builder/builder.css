@@ -695,14 +695,24 @@ tr.has-problem input,
 }
 
 .optimizer-holdout,
-.optimizer-walk {
+.optimizer-walk,
+.optimizer-monte {
   margin-top: 12px;
 }
 
 .optimizer-holdout h2,
-.optimizer-walk h2 {
+.optimizer-walk h2,
+.optimizer-monte h2 {
   font-size: 1rem;
   margin: 0 0 6px;
+}
+
+.optimizer-monte-bin {
+  display: grid;
+  grid-template-columns: 11rem 1fr 4rem;
+  gap: 8px;
+  align-items: center;
+  margin: 0 0 4px;
 }
 
 .optimizer-job h2,

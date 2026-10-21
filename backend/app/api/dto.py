@@ -21,6 +21,7 @@ from app.application.optimizer import (
     GridInput,
     GridPreview,
     JobView,
+    MonteCarloView,
     PointView,
     TermInput,
     WalkView,
@@ -499,6 +500,33 @@ class WalkForwardResponse(BaseModel):
     error: str | None
 
 
+class QuantileResponse(BaseModel):
+    minimum: str
+    p05: str
+    p50: str
+    p95: str
+    maximum: str
+
+
+class MonteBinResponse(BaseModel):
+    low: str
+    high: str
+    count: int
+
+
+class MonteCarloResponse(BaseModel):
+    candidate: int
+    error: str | None
+    seed: int | None = None
+    simulations: int | None = None
+    trades: int | None = None
+    starting: str | None = None
+    loss_probability: str | None = None
+    ending: QuantileResponse | None = None
+    max_drawdown: QuantileResponse | None = None
+    bins: list[MonteBinResponse] = Field(default_factory=list)
+
+
 class JobResponse(BaseModel):
     job_id: str
     strategy_id: str
@@ -529,6 +557,7 @@ class JobResponse(BaseModel):
     split: SplitResponse | None = None
     oos: OosResponse | None = None
     walk_forward: WalkForwardResponse | None = None
+    monte_carlo: MonteCarloResponse | None = None
 
 
 def grid_preview_response(preview: GridPreview) -> GridPreviewResponse:
@@ -634,7 +663,59 @@ def job_response(view: JobView) -> JobResponse:
             error=job.oos_error,
         ),
         walk_forward=_walk_response(view.walk),
+        monte_carlo=_monte_response(view.monte),
     )
+
+
+def _monte_response(monte: MonteCarloView | None) -> MonteCarloResponse | None:
+    if monte is None:
+        return None
+    result = monte.result
+    if result is None:
+        return MonteCarloResponse(candidate=monte.candidate, error=monte.error)
+    return MonteCarloResponse(
+        candidate=monte.candidate,
+        error=None,
+        seed=result.seed,
+        simulations=result.simulations,
+        trades=result.trades,
+        starting=_money_text(result.starting),
+        loss_probability=_score_text(result.loss_probability),
+        ending=_money_quantiles(result.ending),
+        max_drawdown=_ratio_quantiles(result.max_drawdown),
+        bins=[
+            MonteBinResponse(
+                low=_money_text(item.low),
+                high=_money_text(item.high),
+                count=item.count,
+            )
+            for item in result.bins
+        ],
+    )
+
+
+def _money_quantiles(value: Any) -> QuantileResponse:
+    return QuantileResponse(
+        minimum=_money_text(value.minimum),
+        p05=_money_text(value.p05),
+        p50=_money_text(value.p50),
+        p95=_money_text(value.p95),
+        maximum=_money_text(value.maximum),
+    )
+
+
+def _ratio_quantiles(value: Any) -> QuantileResponse:
+    return QuantileResponse(
+        minimum=_score_text(value.minimum),
+        p05=_score_text(value.p05),
+        p50=_score_text(value.p50),
+        p95=_score_text(value.p95),
+        maximum=_score_text(value.maximum),
+    )
+
+
+def _money_text(value: Decimal) -> str:
+    return format(value.quantize(Decimal("0.01")), "f")
 
 
 def _walk_response(walk: WalkView | None) -> WalkForwardResponse | None:

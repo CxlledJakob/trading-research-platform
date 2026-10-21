@@ -10,6 +10,7 @@ from app.infrastructure.storage.schema import (
     ALERTS_SQL,
     LIBRARY_SQL,
     MANUAL_SQL,
+    MONTE_SQL,
     OPTIMIZER_SQL,
     RUN_SOURCE_SQL,
     RUNS_SQL,
@@ -61,6 +62,7 @@ _BLOCKS = (
     (8, OPTIMIZER_SQL),
     (9, SPLIT_SQL),
     (10, WALK_SQL),
+    (11, MONTE_SQL),
 )
 
 
