@@ -658,3 +658,45 @@ def test_edge_randomizes_the_signs_of_the_recommended_candidate(tmp_path) -> Non
     assert sum(item["count"] for item in edge["bins"]) == 5000
     assert again["edge"] == edge
     assert after == before
+
+
+def test_a_finished_run_can_be_saved_once_as_an_experiment(tmp_path) -> None:
+    ranges = [{"name": "level", "minimum": "100", "maximum": "110", "step": "10"}]
+    with _client(tmp_path) as client:
+        strategy_id = _strategy(client, program=_ROUND_TRIP)
+        started = client.post(
+            "/optimizations",
+            json=_grid(strategy_id, data_mode="full", ranges=ranges),
+        ).json()
+        job = _finished(client, started["job_id"])
+        before = client.get("/backtests").json()
+        missing = client.post("/experiments", json={"job_id": "missing"})
+        saved = client.post("/experiments", json={"job_id": job["job_id"]})
+        assert saved.status_code == 200, saved.text
+        body = saved.json()
+        again = client.post("/experiments", json={"job_id": job["job_id"]})
+        listed = client.get("/experiments").json()
+        updated = client.post(
+            f"/experiments/{body['experiment_id']}",
+            json={"name": body["name"], "notes": "Notiz", "tags": ["spaeter"]},
+        )
+        assert updated.status_code == 200, updated.text
+        loaded = client.get(f"/experiments/{body['experiment_id']}").json()
+        after = client.get("/backtests").json()
+
+    assert missing.status_code == 404
+    assert body["data_mode"] == "full"
+    assert body["split_policy"] == "full_period"
+    assert body["benchmark"] == "buy_and_hold"
+    assert body["candidate"] == job["recommendation"]["candidate"]
+    assert body["monte_loss"] is None
+    assert body["edge_share"] is None
+    assert body["walk_mean"] is None
+    assert body["name"] == "Schwelle"
+    assert again.status_code == 422
+    assert any(item["experiment_id"] == body["experiment_id"] for item in listed)
+    assert loaded["notes"] == "Notiz"
+    assert loaded["tags"] == ["spaeter"]
+    assert loaded["candidate"] == body["candidate"]
+    assert loaded["score"] == body["score"]
+    assert after == before

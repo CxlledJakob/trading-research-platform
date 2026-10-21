@@ -14,8 +14,12 @@ import {
   checkGrid,
   getGrid,
   listCandidates,
+  listExperiments,
   listGrids,
   openEdge,
+  saveExperiment,
+  updateExperiment,
+  type Experiment,
   openHoldout,
   openMonteCarlo,
   openWalkForward,
@@ -101,6 +105,7 @@ export function OptimizerPanel({
   });
   const [preview, setPreview] = useState<GridPreview | null>(null);
   const [jobs, setJobs] = useState<GridJob[]>([]);
+  const [experiments, setExperiments] = useState<Experiment[]>([]);
   const [job, setJob] = useState<GridJob | null>(null);
   const [points, setPoints] = useState<VisualPoint[]>([]);
   const [message, setMessage] = useState("");
@@ -136,6 +141,17 @@ export function OptimizerPanel({
               ? "Der Server kennt die Optimierung noch nicht. Bitte das Backend neu starten."
               : errorText(error),
           );
+        }
+      });
+    listExperiments()
+      .then((loaded) => {
+        if (active) {
+          setExperiments(loaded);
+        }
+      })
+      .catch((error) => {
+        if (active && !(error instanceof ApiError && error.status === 404)) {
+          setMessage(errorText(error));
         }
       });
     return () => {
@@ -374,6 +390,36 @@ export function OptimizerPanel({
     }
   }
 
+  async function keepExperiment() {
+    if (job === null) {
+      return;
+    }
+    setBusy(true);
+    setMessage("Experiment wird gesichert.");
+    try {
+      await saveExperiment(job.job_id);
+      setMessage("Experiment gesichert.");
+      setReload((value) => value + 1);
+    } catch (error) {
+      setMessage(errorText(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function changeExperiment(id: string, name: string, notes: string, tags: string[]) {
+    setBusy(true);
+    try {
+      await updateExperiment(id, name, notes, tags);
+      setMessage("Experiment aktualisiert.");
+      setReload((value) => value + 1);
+    } catch (error) {
+      setMessage(errorText(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function openCandidate(candidate: number) {
     if (job === null) {
       return;
@@ -408,6 +454,12 @@ export function OptimizerPanel({
           </button>
         </div>
         <JobList jobs={jobs} assetLabel={assetLabel} onOpen={(id) => void openJob(id)} />
+        <ExperimentList
+          experiments={experiments}
+          assetLabel={assetLabel}
+          busy={busy}
+          onUpdate={(id, name, notes, tags) => void changeExperiment(id, name, notes, tags)}
+        />
       </div>
     );
   }
@@ -839,6 +891,8 @@ export function OptimizerPanel({
           onWalk={() => void startWalkForward()}
           onMonte={() => void startMonteCarlo()}
           onEdge={() => void startEdge()}
+          saved={experiments.some((item) => item.job_id === job.job_id)}
+          onSave={() => void keepExperiment()}
         />
       ) : null}
       {points.length > 0 ? (
@@ -851,6 +905,12 @@ export function OptimizerPanel({
       ) : null}
 
       <JobList jobs={jobs} assetLabel={assetLabel} onOpen={(id) => void openJob(id)} />
+      <ExperimentList
+        experiments={experiments}
+        assetLabel={assetLabel}
+        busy={busy}
+        onUpdate={(id, name, notes, tags) => void changeExperiment(id, name, notes, tags)}
+      />
     </div>
   );
 }
@@ -864,6 +924,8 @@ function JobDetail({
   onWalk,
   onMonte,
   onEdge,
+  saved,
+  onSave,
 }: {
   job: GridJob;
   assetLabel: (assetId: string) => string;
@@ -873,6 +935,8 @@ function JobDetail({
   onWalk: () => void;
   onMonte: () => void;
   onEdge: () => void;
+  saved: boolean;
+  onSave: () => void;
 }) {
   const metrics = resultMetrics(job, SHOWN_METRICS);
   const recommended = job.recommendation;
@@ -1032,6 +1096,19 @@ function JobDetail({
       <WalkForwardPanel job={job} metrics={metrics} busy={busy} onStart={onWalk} />
       <MonteCarloPanel job={job} busy={busy} onStart={onMonte} />
       <EdgePanel job={job} busy={busy} onStart={onEdge} />
+      {job.status === "done" && recommended ? (
+        saved ? (
+          <p className="builder-ok">Als Experiment gesichert.</p>
+        ) : (
+          <div className="optimizer-experiments">
+            <button type="button" disabled={busy} onClick={onSave}>
+              Als Experiment sichern
+            </button>
+          </div>
+        )
+      ) : job.status === "done" ? (
+        <p className="builder-note">Ohne empfohlenen Kandidaten gibt es kein Experiment.</p>
+      ) : null}
     </section>
   );
 }
@@ -1281,6 +1358,14 @@ function asMoney(value: string | null): string {
   return Number.isFinite(number) ? number.toFixed(2) : value;
 }
 
+function asScore(value: string | null): string {
+  if (value === null) {
+    return "–";
+  }
+  const number = Number(value);
+  return Number.isFinite(number) ? number.toFixed(4) : value;
+}
+
 function asPercent(value: string | null): string {
   if (value === null) {
     return "–";
@@ -1296,6 +1381,126 @@ function parameterText(values: Record<string, number | string | boolean> | null)
   return Object.entries(values)
     .map(([name, value]) => `${name} = ${typeof value === "boolean" ? (value ? "Ja" : "Nein") : value}`)
     .join(", ");
+}
+
+function ExperimentList({
+  experiments,
+  assetLabel,
+  busy,
+  onUpdate,
+}: {
+  experiments: Experiment[];
+  assetLabel: (assetId: string) => string;
+  busy: boolean;
+  onUpdate: (id: string, name: string, notes: string, tags: string[]) => void;
+}) {
+  const [selected, setSelected] = useState<string | null>(null);
+  const [name, setName] = useState("");
+  const [notes, setNotes] = useState("");
+  const [tags, setTags] = useState("");
+  const current = experiments.find((item) => item.experiment_id === selected) ?? null;
+
+  function choose(item: Experiment) {
+    setSelected(item.experiment_id);
+    setName(item.name);
+    setNotes(item.notes);
+    setTags(item.tags.join(", "));
+  }
+
+  if (experiments.length === 0) {
+    return null;
+  }
+
+  return (
+    <section className="optimizer-experiments">
+      <h2>Experimente</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Name</th>
+            <th>Strategie</th>
+            <th>Asset</th>
+            <th>Fenster</th>
+            <th>Zeitraum</th>
+            <th>Kandidat</th>
+            <th>Score</th>
+            <th>Holdout</th>
+            <th>Walk-Forward</th>
+            <th>Monte Carlo</th>
+            <th>Edge</th>
+          </tr>
+        </thead>
+        <tbody>
+          {experiments.map((item) => (
+            <tr
+              key={item.experiment_id}
+              className={item.experiment_id === selected ? "optimizer-recommended" : undefined}
+              onClick={() => choose(item)}
+            >
+              <td>{item.name}</td>
+              <td>
+                {item.strategy_name} v{item.strategy_version}
+              </td>
+              <td>{assetLabel(item.asset_id)}</td>
+              <td>{item.split_policy === "full_period" ? "Gesamt" : "60/20/20"}</td>
+              <td>
+                {day(item.period_start)} bis {day(item.period_end)}
+              </td>
+              <td>{item.candidate}</td>
+              <td>{asScore(item.score)}</td>
+              <td>{item.oos_error ?? asMoney(item.oos_net_profit)}</td>
+              <td>{asScore(item.walk_mean)}</td>
+              <td>{asPercent(item.monte_loss)}</td>
+              <td>{asPercent(item.edge_share)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="builder-note">
+        Bei 60/20/20 läuft der Zeitraum bis zum Ende des gesperrten Tests. Die Suche selbst sah nur
+        das Train.
+      </p>
+      {current ? (
+        <form
+          className="optimizer-experiment-edit"
+          onSubmit={(event) => {
+            event.preventDefault();
+            onUpdate(
+              current.experiment_id,
+              name.trim(),
+              notes,
+              tags
+                .split(",")
+                .map((item) => item.trim())
+                .filter((item) => item.length > 0),
+            );
+          }}
+        >
+          <label>
+            Name
+            <input value={name} onChange={(event) => setName(event.target.value)} />
+          </label>
+          <label>
+            Notiz
+            <input value={notes} onChange={(event) => setNotes(event.target.value)} />
+          </label>
+          <label>
+            Tags
+            <input
+              value={tags}
+              onChange={(event) => setTags(event.target.value)}
+              placeholder="mit Komma trennen"
+            />
+          </label>
+          <button type="submit" disabled={busy}>
+            Speichern
+          </button>
+        </form>
+      ) : (
+        <p className="builder-note">Zeile wählen, um Name, Notiz und Tags zu ändern.</p>
+      )}
+    </section>
+  );
 }
 
 function JobList({

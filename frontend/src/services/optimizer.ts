@@ -232,6 +232,47 @@ export function openEdge(jobId: string): Promise<GridJob> {
   return apiPost(`/optimizations/${encodeURIComponent(jobId)}/edge`, {});
 }
 
+export type Experiment = {
+  experiment_id: string;
+  job_id: string;
+  name: string;
+  notes: string;
+  tags: string[];
+  created_at: string;
+  strategy_name: string;
+  strategy_version: number;
+  asset_id: string;
+  data_mode: string;
+  split_policy: string;
+  period_start: string;
+  period_end: string;
+  benchmark: string;
+  candidate: number;
+  score: string | null;
+  oos_net_profit: string | null;
+  oos_error: string | null;
+  walk_mean: string | null;
+  monte_loss: string | null;
+  edge_share: string | null;
+};
+
+export function listExperiments(): Promise<Experiment[]> {
+  return apiGet("/experiments");
+}
+
+export function saveExperiment(jobId: string): Promise<Experiment> {
+  return apiPost("/experiments", { job_id: jobId, name: "", notes: "", tags: [] });
+}
+
+export function updateExperiment(
+  experimentId: string,
+  name: string,
+  notes: string,
+  tags: string[],
+): Promise<Experiment> {
+  return apiPost(`/experiments/${encodeURIComponent(experimentId)}`, { name, notes, tags });
+}
+
 export function backtestCandidate(jobId: string, candidate: number): Promise<RunDetail> {
   return apiPost(
     `/optimizations/${encodeURIComponent(jobId)}/candidates/${candidate}/backtest`,

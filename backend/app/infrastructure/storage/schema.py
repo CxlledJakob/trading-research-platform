@@ -1,6 +1,6 @@
 """SQLite schema for asset master data, provider mappings, and update state."""
 
-SCHEMA_VERSION = 12
+SCHEMA_VERSION = 13
 
 SCHEMA_SQL = """
 CREATE TABLE assets (
@@ -261,6 +261,18 @@ EDGE_SQL = """
 ALTER TABLE optimizer_jobs ADD COLUMN edge_candidate INTEGER;
 ALTER TABLE optimizer_jobs ADD COLUMN edge_result TEXT;
 ALTER TABLE optimizer_jobs ADD COLUMN edge_error TEXT;
+"""
+
+EXPERIMENT_SQL = """
+CREATE TABLE experiments (
+    experiment_id TEXT PRIMARY KEY,
+    job_id TEXT NOT NULL UNIQUE REFERENCES optimizer_jobs (job_id),
+    name TEXT NOT NULL,
+    notes TEXT NOT NULL,
+    tags TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    record TEXT NOT NULL
+);
 """
 
 ALERTS_SQL = """

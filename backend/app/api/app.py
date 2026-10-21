@@ -35,6 +35,9 @@ from app.api.dto import (
     CloneRequest,
     CostProfileResponse,
     DashboardResponse,
+    ExperimentBody,
+    ExperimentResponse,
+    ExperimentText,
     GridPreviewResponse,
     GridRequest,
     HealthResponse,
@@ -63,6 +66,7 @@ from app.api.dto import (
     builder_check_response,
     cost_response,
     dashboard_response,
+    experiment_response,
     grid_preview_response,
     job_response,
     library_response,
@@ -79,6 +83,7 @@ from app.api.dto import (
 from app.application import builder
 from app.application.alerts import AlertBook
 from app.application.errors import InvalidRequest, NotFound
+from app.application.experiments import Experiments
 from app.application.library import Library
 from app.application.manual import ManualBooks
 from app.application.optimizer import GridRunner, Optimizer, default_workers
@@ -346,6 +351,36 @@ def _router() -> APIRouter:
     ) -> JobResponse:
         return job_response(optimizer.edge_test(job_id))
 
+    @router.get("/experiments", response_model=list[ExperimentResponse])
+    def list_experiments(
+        experiments: Experiments = Depends(_experiments),
+    ) -> list[ExperimentResponse]:
+        return [experiment_response(item) for item in experiments.list()]
+
+    @router.post("/experiments", response_model=ExperimentResponse)
+    def save_experiment(
+        body: ExperimentBody, experiments: Experiments = Depends(_experiments)
+    ) -> ExperimentResponse:
+        return experiment_response(
+            experiments.save(body.job_id, body.name, body.notes, body.tags)
+        )
+
+    @router.get("/experiments/{experiment_id}", response_model=ExperimentResponse)
+    def get_experiment(
+        experiment_id: str, experiments: Experiments = Depends(_experiments)
+    ) -> ExperimentResponse:
+        return experiment_response(experiments.get(experiment_id))
+
+    @router.post("/experiments/{experiment_id}", response_model=ExperimentResponse)
+    def update_experiment(
+        experiment_id: str,
+        body: ExperimentText,
+        experiments: Experiments = Depends(_experiments),
+    ) -> ExperimentResponse:
+        return experiment_response(
+            experiments.update(experiment_id, body.name, body.notes, body.tags)
+        )
+
     @router.post(
         "/optimizations/{job_id}/candidates/{candidate}/backtest",
         response_model=RunDetailResponse,
@@ -456,6 +491,10 @@ def _library(request: Request) -> Library:
 
 def _optimizer(request: Request) -> Optimizer:
     return Optimizer(request.app.state.storage, request.app.state.optimizer)
+
+
+def _experiments(request: Request) -> Experiments:
+    return Experiments(request.app.state.storage)
 
 
 def _books(request: Request) -> ManualBooks:

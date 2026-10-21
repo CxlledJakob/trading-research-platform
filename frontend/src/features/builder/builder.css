@@ -697,16 +697,37 @@ tr.has-problem input,
 .optimizer-holdout,
 .optimizer-walk,
 .optimizer-monte,
-.optimizer-edge {
+.optimizer-edge,
+.optimizer-experiments {
   margin-top: 12px;
 }
 
 .optimizer-holdout h2,
 .optimizer-walk h2,
 .optimizer-monte h2,
-.optimizer-edge h2 {
+.optimizer-edge h2,
+.optimizer-experiments h2 {
   font-size: 1rem;
   margin: 0 0 6px;
+}
+
+.optimizer-experiments tbody tr {
+  cursor: pointer;
+}
+
+.optimizer-experiment-edit {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: end;
+  margin-top: 8px;
+}
+
+.optimizer-experiment-edit label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.85rem;
 }
 
 .optimizer-monte-bin,

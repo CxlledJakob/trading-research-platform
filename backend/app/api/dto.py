@@ -14,6 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.application.alerts import AlertSnapshot, ConditionInput
 from app.application.builder import BuilderCheck, ParameterInput
+from app.application.experiments import ExperimentView
 from app.application.library import LibraryOverview, StrategyView, VersionView
 from app.application.manual import BookView, PositionView, RateView
 from app.application.optimizer import (
@@ -541,6 +542,43 @@ class EdgeResponse(BaseModel):
     bins: list[MonteBinResponse] = Field(default_factory=list)
 
 
+class ExperimentBody(BaseModel):
+    job_id: str
+    name: str = ""
+    notes: str = ""
+    tags: list[str] = Field(default_factory=list)
+
+
+class ExperimentText(BaseModel):
+    name: str
+    notes: str = ""
+    tags: list[str] = Field(default_factory=list)
+
+
+class ExperimentResponse(BaseModel):
+    experiment_id: str
+    job_id: str
+    name: str
+    notes: str
+    tags: list[str]
+    created_at: datetime
+    strategy_name: str
+    strategy_version: int
+    asset_id: str
+    data_mode: str
+    split_policy: str
+    period_start: datetime
+    period_end: datetime
+    benchmark: str
+    candidate: int
+    score: str | None
+    oos_net_profit: str | None
+    oos_error: str | None
+    walk_mean: str | None
+    monte_loss: str | None
+    edge_share: str | None
+
+
 class JobResponse(BaseModel):
     job_id: str
     strategy_id: str
@@ -587,6 +625,32 @@ def grid_preview_response(preview: GridPreview) -> GridPreviewResponse:
         algorithm=preview.algorithm,
         requested_algorithm=preview.requested_algorithm,
         split=_split_response(preview.split),
+    )
+
+
+def experiment_response(view: ExperimentView) -> ExperimentResponse:
+    return ExperimentResponse(
+        experiment_id=view.experiment_id,
+        job_id=view.job_id,
+        name=view.name,
+        notes=view.notes,
+        tags=list(view.tags),
+        created_at=view.created_at,
+        strategy_name=view.strategy_name,
+        strategy_version=view.strategy_version,
+        asset_id=view.asset_id,
+        data_mode=view.data_mode,
+        split_policy=view.split_policy,
+        period_start=view.period_start,
+        period_end=view.period_end,
+        benchmark=view.benchmark,
+        candidate=view.candidate,
+        score=view.score,
+        oos_net_profit=view.oos_net_profit,
+        oos_error=view.oos_error,
+        walk_mean=view.walk_mean,
+        monte_loss=view.monte_loss,
+        edge_share=view.edge_share,
     )
 
 

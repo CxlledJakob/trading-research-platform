@@ -3,9 +3,9 @@
 The experiment pins everything a result depends on: strategy version,
 parameter space, data context, costs, sizing, execution policy, split
 policy, optimizer, objective, constraints, and benchmark. The data context
-names one source, so the provider cannot change during the run. The split
-is chronological 60/20/20 and is not configurable in V2. Results, OOS, and
-robustness outputs are attached in later work packages.
+names one source, so the provider cannot change during the run. The window
+is either the fixed 60/20/20 split or the whole period. The fractions are
+not configurable. Results stay on the stored experiment, not on this type.
 """
 
 from __future__ import annotations
@@ -29,6 +29,7 @@ from app.domain.research.parameters import ParameterSpace
 from app.domain.research.strategy_version import StrategyRef
 
 SPLIT_POLICY = "chronological_60_20_20"
+FULL_POLICY = "full_period"
 TRAIN_FRACTION = Decimal("0.6")
 VALIDATION_FRACTION = Decimal("0.2")
 TEST_FRACTION = Decimal("0.2")
@@ -150,8 +151,8 @@ class Experiment:
         self._check_optimization()
         if self.execution_policy != EXECUTION_POLICY:
             raise ValueError("unknown execution policy")
-        if self.split_policy != SPLIT_POLICY:
-            raise ValueError("V2 uses the fixed 60/20/20 split")
+        if self.split_policy not in (SPLIT_POLICY, FULL_POLICY):
+            raise ValueError("unknown split policy")
         if not isinstance(self.notes, str):
             raise TypeError("notes must be text")
         rate = to_decimal(self.risk_free_rate)

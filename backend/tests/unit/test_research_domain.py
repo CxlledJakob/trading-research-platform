@@ -269,9 +269,10 @@ def test_an_experiment_pins_policies_and_one_daily_series() -> None:
     assert experiment.asset_id == _ASSET
     assert experiment.execution_policy == "next_open_stop_price_v1"
     assert experiment.split_policy == "chronological_60_20_20"
+    assert _experiment(split_policy="full_period").split_policy == "full_period"
     assert experiment.data.intrabar is Timeframe.H4
     assert experiment.tags == ("SMA", "Welle 2")
-    with pytest.raises(ValueError, match="60/20/20"):
+    with pytest.raises(ValueError, match="unknown split policy"):
         _experiment(split_policy="random")
     with pytest.raises(ValueError, match="execution policy"):
         _experiment(execution_policy="gap_at_open")

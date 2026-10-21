@@ -9,6 +9,7 @@ from app.infrastructure.storage.errors import StorageError
 from app.infrastructure.storage.schema import (
     ALERTS_SQL,
     EDGE_SQL,
+    EXPERIMENT_SQL,
     LIBRARY_SQL,
     MANUAL_SQL,
     MONTE_SQL,
@@ -65,6 +66,7 @@ _BLOCKS = (
     (10, WALK_SQL),
     (11, MONTE_SQL),
     (12, EDGE_SQL),
+    (13, EXPERIMENT_SQL),
 )
 
 
