@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useSearchParams } from "react-router-dom";
 
+import { PageHeader } from "../../components/PageHeader";
 import { ApiError, apiBase } from "../../services/client";
 import {
   createRun,
@@ -197,7 +198,10 @@ export function BacktestPage() {
 
   return (
     <section className="page backtest-page">
-      <h1>Backtesting</h1>
+      <PageHeader
+        title="Backtest"
+        intro="Eine Strategie auf einem Asset durchrechnen und Kennzahlen, Trades und Equity lesen."
+      />
       <form className="backtest-form" onSubmit={(event) => void submit(event)}>
         <label>
           Asset

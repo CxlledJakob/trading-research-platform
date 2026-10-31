@@ -72,7 +72,6 @@
 }
 
 .builder-origin {
-  margin: 4px 0 0;
   font-weight: 600;
 }
 
@@ -461,29 +460,6 @@ tr.has-problem input,
   flex-direction: column;
   gap: 6px;
   margin-top: 6px;
-}
-
-.builder-tabs {
-  display: flex;
-  gap: 4px;
-  border-bottom: 1px solid var(--line);
-  margin: 8px 0 4px;
-}
-
-.builder-page .builder-tabs button {
-  border: 1px solid transparent;
-  border-bottom: none;
-  border-radius: 6px 6px 0 0;
-  background: transparent;
-  color: var(--muted);
-  padding: 6px 14px;
-  font-size: 0.9rem;
-}
-
-.builder-page .builder-tabs button.active {
-  border-color: var(--line);
-  background: var(--panel);
-  color: var(--text);
 }
 
 .optimizer {

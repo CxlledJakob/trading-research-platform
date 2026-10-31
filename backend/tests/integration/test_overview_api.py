@@ -37,6 +37,7 @@ def test_dashboard_and_settings_stay_local(tmp_path) -> None:
         names = {item["name"]: item for item in settings.json()["providers"]}
         assert names["yfinance"]["configured"] is True
         assert names["yfinance"]["mappings"] == 0
+        assert settings.json()["last_update"] is None
 
         updated = client.post("/data-update")
         assert updated.status_code == 200
@@ -44,3 +45,6 @@ def test_dashboard_and_settings_stay_local(tmp_path) -> None:
         assert report["updated"] == 0
         assert report["failed"] == 2
         assert "mapping" in report["failures"][0]["error"]
+
+        after = client.get("/settings").json()
+        assert after["last_update"][:19] == report["failures"][0]["updated_at"][:19]

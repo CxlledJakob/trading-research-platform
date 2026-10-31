@@ -1,17 +1,29 @@
 import { expect, it } from "vitest";
 
+import { sections } from "./navigation";
 import { pages } from "./routes";
 
-it("lists the V1 pages and the strategy builder in the navigation order", () => {
-  expect(pages.map((page) => [page.path, page.label])).toEqual([
-    ["/", "Dashboard"],
-    ["/watchlist", "Watchlist"],
-    ["/chart", "Chart"],
-    ["/backtesting", "Backtesting"],
-    ["/builder", "Strategie-Builder"],
-    ["/portfolio", "Portfolio"],
-    ["/paper", "Paper Trading"],
-    ["/alerts", "Alerts"],
-    ["/settings", "Einstellungen"],
+it("keeps every route in the navigation order", () => {
+  expect(pages.map((page) => page.path)).toEqual([
+    "/",
+    "/watchlist",
+    "/chart",
+    "/builder",
+    "/backtesting",
+    "/optimization",
+    "/experiments",
+    "/portfolio",
+    "/paper",
+    "/alerts",
+    "/settings",
+    "/settings/data-update",
+    "/settings/data-health",
   ]);
+});
+
+it("reaches every route from the navigation and nothing else", () => {
+  const linked = sections.flatMap((section) =>
+    section.pages.length > 0 ? section.pages.map((page) => page.path) : [section.path],
+  );
+  expect(linked).toEqual(pages.map((page) => page.path));
 });

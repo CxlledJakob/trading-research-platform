@@ -1,8 +1,20 @@
 import { expect, it } from "vitest";
 
 import { CHART_DOWN } from "../../design/palette";
-import { seriesPath } from "../../services/market";
-import { buildChartModel, chartTime, chartTimeframes } from "./chartData";
+import { seriesPath, type AssetSummary } from "../../services/market";
+import { buildChartModel, chartTime, chartTimeframes, chosenAsset } from "./chartData";
+
+it("opens the asked asset, then the last chart, then the first asset", () => {
+  const assets = [{ asset_id: "asset-a" }, { asset_id: "asset-b" }] as AssetSummary[];
+  const recent = [
+    { assetId: "asset-gone", label: "Alt" },
+    { assetId: "asset-b", label: "B" },
+  ];
+  expect(chosenAsset(assets, "asset-a", recent)).toBe("asset-a");
+  expect(chosenAsset(assets, "asset-unknown", recent)).toBe("asset-b");
+  expect(chosenAsset(assets, "", [])).toBe("asset-a");
+  expect(chosenAsset([], "asset-a", recent)).toBe("");
+});
 
 it("keeps a daily session label on its UTC date", () => {
   expect(chartTime("2024-01-02T00:00:00+00:00", "1day")).toBe("2024-01-02");

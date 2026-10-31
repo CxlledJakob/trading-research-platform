@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 
+import { PageHeader } from "../../components/PageHeader";
 import { ApiError } from "../../services/client";
 import {
   createAlert,
@@ -120,11 +121,10 @@ export function AlertsPage() {
 
   return (
     <section className="page">
-      <h1>Alerts</h1>
-      <p>
-        Eine Regel vergleicht Kurs und Indikatoren des letzten Daily-Bars. Mehrere
-        Bedingungen gelten zusammen mit UND oder ODER.
-      </p>
+      <PageHeader
+        title="Alerts"
+        intro="Eine Regel vergleicht Kurs und Indikatoren des letzten Daily-Bars. Mehrere Bedingungen gelten zusammen mit UND oder ODER."
+      />
       {error ? <p className="alert-error">{error}</p> : null}
       {notice ? <p className="alert-note">{notice}</p> : null}
 

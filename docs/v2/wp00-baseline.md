@@ -93,12 +93,13 @@ WP00 bis WP20 sind umgesetzt. Die Oberfläche kommt jetzt vor den übrigen Resea
 | Schritt | Paket | Inhalt |
 |---|---|---|
 | 1 | UI1 Design-Grundlage | Branding und Design-Identität mit Wiedererkennungswert, Farben, Schrift, Abstände, Grundbausteine (Buttons, Tabellen, Karten, Tabs, Status). Grundlage sind Referenzbilder des Nutzers |
-| 2 | UI2 App-Rahmen und Navigation | neue Navigation mit Gruppen, Platz für den Umschalter „Research-Plattform / FinVault“. Übernimmt WP30 |
+| 2 | UI2 App-Rahmen und Navigation | neue Navigation mit Gruppen, Platz für den Umschalter „Research-Plattform / FinVault“. Übernimmt WP30. Umgesetzt, siehe `ui2-app-frame.md` |
 | 3 | UI3 Seiten im neuen Design | alle Seiten auf die Grundbausteine. Dashboard und Chart behalten ihre Funktionen |
 | 4 | WP22 Watchlist 2.0 | Tabelle mit Preis, Veränderung zum Vortag, Trendpfeilen, RSI, Moving Averages mit Währung, Gruppen, Filter, Sparklines, wählbare Spalten |
 | 5 | WP23 Calculated Columns | eigene Indikatoren als Spalten der Watchlist |
-| 6 | FV1 FinVault-Anbindung | Umschalter in der App, FinVault zeigt Watchlist, Dashboard und Chart |
-| 7 | WP21, WP24 bis WP29, WP31 bis WP34 | Research-Pakete in der bisherigen Reihenfolge |
+| 6 | WP25 Chart 2.0 | Skalen, Vollbild, Autoscale, gespeicherte Layouts, PNG- und Daten-Export. Vor FV1, damit FinVault den neuen Chart bekommt |
+| 7 | FV1 FinVault-Anbindung | Umschalter in der App, FinVault zeigt Watchlist, Dashboard und Chart |
+| 8 | WP21, WP24, WP26 bis WP29, WP31 bis WP34 | Research-Pakete in der bisherigen Reihenfolge |
 
 ### FinVault
 

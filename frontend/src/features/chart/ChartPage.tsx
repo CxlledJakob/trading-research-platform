@@ -1,6 +1,8 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useSearchParams } from "react-router-dom";
 
+import { rememberChart, useRecentCharts } from "../../app/recent";
+import { PageHeader } from "../../components/PageHeader";
 import { SERIES } from "../../design/palette";
 import { ApiError } from "../../services/client";
 import {
@@ -11,15 +13,16 @@ import {
   type AssetSummary,
   type Timeframe,
 } from "../../services/market";
-import { buildChartModel, chartTimeframes, type ChartModel } from "./chartData";
+import { buildChartModel, chartTimeframes, chosenAsset, type ChartModel } from "./chartData";
 import { PriceChart } from "./PriceChart";
 import "./chart.css";
 
 export function ChartPage() {
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const requestedAsset = searchParams.get("asset") ?? "";
+  const recent = useRecentCharts();
   const [assets, setAssets] = useState<AssetSummary[]>([]);
-  const [assetId, setAssetId] = useState("");
+  const assetId = chosenAsset(assets, requestedAsset, recent);
   const [timeframe, setTimeframe] = useState<Timeframe>("1day");
   const [start, setStart] = useState("");
   const [end, setEnd] = useState("");
@@ -42,13 +45,6 @@ export function ChartPage() {
           return;
         }
         setAssets(loaded);
-        setAssetId((current) => {
-          const requested = loaded.find((asset) => asset.asset_id === requestedAsset);
-          if (requested) {
-            return requested.asset_id;
-          }
-          return current || loaded[0]?.asset_id || "";
-        });
         if (loaded.length === 0) {
           setMessage("Keine Assets gespeichert. Das Datenupdate füllt den Bestand.");
         }
@@ -61,7 +57,13 @@ export function ChartPage() {
     return () => {
       active = false;
     };
-  }, [requestedAsset]);
+  }, []);
+
+  useEffect(() => {
+    if (selected) {
+      rememberChart({ assetId: selected.asset_id, label: `${selected.symbol} · ${selected.name}` });
+    }
+  }, [selected]);
 
   useEffect(() => {
     if (!deep) {
@@ -134,11 +136,14 @@ export function ChartPage() {
 
   return (
     <section className="page chart-page">
-      <h1>Chart</h1>
+      <PageHeader title={selected ? `${selected.symbol} · ${selected.name}` : "Chart"} />
       <form className="chart-controls">
         <label>
           Asset
-          <select value={assetId} onChange={(event) => setAssetId(event.target.value)}>
+          <select
+            value={assetId}
+            onChange={(event) => setSearchParams({ asset: event.target.value }, { replace: true })}
+          >
             {assets.length === 0 ? <option value="">Keine Assets</option> : null}
             {assets.map((asset) => (
               <option key={asset.asset_id} value={asset.asset_id}>

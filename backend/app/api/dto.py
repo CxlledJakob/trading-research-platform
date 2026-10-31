@@ -1615,6 +1615,7 @@ class SettingsResponse(BaseModel):
     updated: int
     failed: int
     skipped: int
+    last_update: datetime | None
 
 
 class UpdateReportResponse(BaseModel):
@@ -1692,6 +1693,7 @@ def settings_response(view: SettingsView) -> SettingsResponse:
         updated=view.updated,
         failed=view.failed,
         skipped=view.skipped,
+        last_update=view.last_update,
     )
 
 

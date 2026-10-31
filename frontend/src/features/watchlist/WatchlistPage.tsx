@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 
+import { PageHeader } from "../../components/PageHeader";
 import { getWatchlist, type WatchlistRow } from "../../services/watchlist";
 import "./watchlist.css";
 import {
@@ -69,7 +70,10 @@ export function WatchlistPage() {
 
   return (
     <section className="page watchlist-page">
-      <h1>Watchlist</h1>
+      <PageHeader
+        title="Watchlist"
+        intro="Alle gespeicherten Titel mit Kurs, Tagesänderung, Trend und RSI."
+      />
       {message ? <p className="watchlist-message">{message}</p> : null}
       {rows.length > 0 ? (
         <div className="watchlist-scroll">

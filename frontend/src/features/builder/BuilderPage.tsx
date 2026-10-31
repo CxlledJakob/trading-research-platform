@@ -27,7 +27,7 @@ import {
 } from "../../services/library";
 import { listAssets, type AssetSummary } from "../../services/market";
 import { LibraryPanel } from "./LibraryPanel";
-import { OptimizerPanel } from "./OptimizerPanel";
+import { PageHeader } from "../../components/PageHeader";
 import {
   booleanParameters,
   draftFromVersion,
@@ -131,16 +131,9 @@ const SIZING: Array<[TestRunForm["sizingMethod"], string]> = [
   ["risk_percent", "Risiko"],
 ];
 
-type Tab = "edit" | "optimize";
-
 type Saving = { kind: "new" | "version"; name: string; notes: string };
 
 type Asking = { text: string; confirm: () => void };
-
-const TABS: Array<[Tab, string]> = [
-  ["edit", "Bearbeiten"],
-  ["optimize", "Optimierung"],
-];
 
 const emptyRun: TestRunForm = {
   assetId: "",
@@ -164,7 +157,6 @@ export function BuilderPage() {
   const [origin, setOrigin] = useState<Origin | null>(() => loadOrigin(window.localStorage));
   const [libraryOpen, setLibraryOpen] = useState(true);
   const [libraryRefresh, setLibraryRefresh] = useState(0);
-  const [tab, setTab] = useState<Tab>("edit");
   const [saving, setSaving] = useState<Saving | null>(null);
   const [asking, setAsking] = useState<Asking | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -352,269 +344,257 @@ export function BuilderPage() {
 
   return (
     <section className="page builder-page">
-      <h1>Strategie-Builder</h1>
-      <p className={`builder-origin${origin?.dirty ? " dirty" : ""}`}>{originLabel(origin)}</p>
-      <div className="builder-tabs" role="tablist">
-        {TABS.map(([value, label]) => (
+      <PageHeader
+        title="Bearbeiten"
+        intro={
+          <span className={`builder-origin${origin?.dirty ? " dirty" : ""}`}>
+            {originLabel(origin)}
+          </span>
+        }
+      />
+      <>
+        <div className="builder-toolbar">
           <button
-            key={value}
             type="button"
-            role="tab"
-            aria-selected={tab === value}
-            className={tab === value ? "active" : ""}
-            onClick={() => setTab(value)}
+            aria-expanded={libraryOpen}
+            onClick={() => setLibraryOpen((open) => !open)}
           >
-            {label}
+            {libraryOpen ? "◂ Bibliothek" : "▸ Bibliothek"}
           </button>
-        ))}
-      </div>
-      {tab === "optimize" ? (
-        <OptimizerPanel origin={origin?.dirty ? null : origin} assets={assets} />
-      ) : (
-        <>
-          <div className="builder-toolbar">
-            <button
-              type="button"
-              aria-expanded={libraryOpen}
-              onClick={() => setLibraryOpen((open) => !open)}
-            >
-              {libraryOpen ? "◂ Bibliothek" : "▸ Bibliothek"}
-            </button>
-            <button type="button" onClick={() => void runCheck()} disabled={busy}>
-              Prüfen
-            </button>
-            <button
-              type="button"
-              onClick={() => setSaving({ kind: "new", name: origin?.name ?? "", notes: "" })}
-              disabled={busy}
-            >
-              Als neue Strategie speichern
-            </button>
-            <button
-              type="button"
-              onClick={() => setSaving({ kind: "version", name: origin?.name ?? "", notes: "" })}
-              disabled={busy || origin === null || !origin.dirty}
-              title={origin === null ? "Erst als Strategie speichern" : undefined}
-            >
-              {origin === null ? "Neue Version speichern" : `Als v${origin.version + 1} speichern`}
-            </button>
-            <button type="button" onClick={exportFile}>
-              Exportieren
-            </button>
-            <button type="button" onClick={() => fileInput.current?.click()}>
-              Importieren
-            </button>
-            <input
-              ref={fileInput}
-              type="file"
-              accept="application/json,.json"
-              hidden
-              onChange={(event) => void importFile(event.target.files?.[0])}
-            />
-            <button type="button" onClick={reset}>
-              Vorlage laden
-            </button>
-            <span className="builder-note">Der Entwurf wird im Browser gespeichert.</span>
-          </div>
-          {saving ? (
-            <form className="builder-dialog" onSubmit={(event) => void submitSave(event)}>
-              <strong>
-                {saving.kind === "new" || origin === null
-                  ? "Als neue Strategie speichern"
-                  : `${origin.name} als v${origin.version + 1} speichern`}
-              </strong>
-              {saving.kind === "new" ? (
-                <label>
-                  Name
-                  <input
-                    autoFocus
-                    value={saving.name}
-                    placeholder="z. B. SMA-Kreuz 20/50"
-                    onChange={(event) => setSaving({ ...saving, name: event.target.value })}
-                  />
-                </label>
-              ) : null}
+          <button type="button" onClick={() => void runCheck()} disabled={busy}>
+            Prüfen
+          </button>
+          <button
+            type="button"
+            onClick={() => setSaving({ kind: "new", name: origin?.name ?? "", notes: "" })}
+            disabled={busy}
+          >
+            Als neue Strategie speichern
+          </button>
+          <button
+            type="button"
+            onClick={() => setSaving({ kind: "version", name: origin?.name ?? "", notes: "" })}
+            disabled={busy || origin === null || !origin.dirty}
+            title={origin === null ? "Erst als Strategie speichern" : undefined}
+          >
+            {origin === null ? "Neue Version speichern" : `Als v${origin.version + 1} speichern`}
+          </button>
+          <button type="button" onClick={exportFile}>
+            Exportieren
+          </button>
+          <button type="button" onClick={() => fileInput.current?.click()}>
+            Importieren
+          </button>
+          <input
+            ref={fileInput}
+            type="file"
+            accept="application/json,.json"
+            hidden
+            onChange={(event) => void importFile(event.target.files?.[0])}
+          />
+          <button type="button" onClick={reset}>
+            Vorlage laden
+          </button>
+          <span className="builder-note">Der Entwurf wird im Browser gespeichert.</span>
+        </div>
+        {saving ? (
+          <form className="builder-dialog" onSubmit={(event) => void submitSave(event)}>
+            <strong>
+              {saving.kind === "new" || origin === null
+                ? "Als neue Strategie speichern"
+                : `${origin.name} als v${origin.version + 1} speichern`}
+            </strong>
+            {saving.kind === "new" ? (
               <label>
-                Notiz zur Version (optional)
+                Name
                 <input
-                  autoFocus={saving.kind === "version"}
-                  value={saving.notes}
-                  onChange={(event) => setSaving({ ...saving, notes: event.target.value })}
+                  autoFocus
+                  value={saving.name}
+                  placeholder="z. B. SMA-Kreuz 20/50"
+                  onChange={(event) => setSaving({ ...saving, name: event.target.value })}
                 />
               </label>
-              <button
-                type="submit"
-                disabled={busy || (saving.kind === "new" && !saving.name.trim())}
-              >
-                Speichern
-              </button>
-              <button type="button" onClick={() => setSaving(null)}>
-                Abbrechen
+            ) : null}
+            <label>
+              Notiz zur Version (optional)
+              <input
+                autoFocus={saving.kind === "version"}
+                value={saving.notes}
+                onChange={(event) => setSaving({ ...saving, notes: event.target.value })}
+              />
+            </label>
+            <button
+              type="submit"
+              disabled={busy || (saving.kind === "new" && !saving.name.trim())}
+            >
+              Speichern
+            </button>
+            <button type="button" onClick={() => setSaving(null)}>
+              Abbrechen
+            </button>
+          </form>
+        ) : null}
+        {asking ? (
+          <div className="builder-dialog">
+            <strong>{asking.text}</strong>
+            <button
+              type="button"
+              onClick={() => {
+                asking.confirm();
+                setAsking(null);
+              }}
+            >
+              Ja
+            </button>
+            <button type="button" onClick={() => setAsking(null)}>
+              Abbrechen
+            </button>
+          </div>
+        ) : null}
+        {message ? <p className="builder-message">{message}</p> : null}
+        <ProblemList problems={general} />
+
+        <div className={`builder-layout${libraryOpen ? " with-library" : ""}`}>
+          {libraryOpen ? (
+            <LibraryPanel
+              origin={origin}
+              refresh={libraryRefresh}
+              onOpen={openVersion}
+              onMessage={setMessage}
+            />
+          ) : null}
+          <div className="builder-flow">
+            <h2>Ablauf je Tagesschluss</h2>
+            <StatementList items={draft.program.body} path="body" ctx={ctx} onChange={changeBody} />
+          </div>
+
+          <aside className="builder-side">
+            <h2>Parameter</h2>
+            <ParameterTable
+              parameters={draft.parameters}
+              problems={ctx.problems}
+              onChange={changeParameters}
+            />
+
+            <h2>Prüfung</h2>
+            {check === null ? (
+              <p className="builder-note">Noch nicht geprüft.</p>
+            ) : check.problems.length === 0 ? (
+              <p className="builder-ok">Keine Probleme.</p>
+            ) : (
+              <ul className="builder-problems">
+                {check.problems.map((problem, index) => (
+                  <li key={`${problem.path}-${index}`}>
+                    <code>{problem.path}</code> {problem.message}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {check?.text ? (
+              <details className="builder-text">
+                <summary>Kanonischer Text</summary>
+                <pre>{check.text}</pre>
+              </details>
+            ) : null}
+
+            <h2>Testlauf</h2>
+            <form className="builder-run" onSubmit={(event) => void runTest(event)}>
+              <label>
+                Asset
+                <select
+                  value={form.assetId}
+                  onChange={(event) => setForm({ ...form, assetId: event.target.value })}
+                >
+                  {assets.map((asset) => (
+                    <option key={asset.asset_id} value={asset.asset_id}>
+                      {asset.symbol} · {asset.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <p className="builder-note">
+                Recherche-Universum. Watchlist und Chart zeigen weiterhin alle Titel.
+              </p>
+              <label>
+                Größe
+                <select
+                  value={form.sizingMethod}
+                  onChange={(event) =>
+                    setForm({
+                      ...form,
+                      sizingMethod: event.target.value as TestRunForm["sizingMethod"],
+                    })
+                  }
+                >
+                  {SIZING.map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                {form.sizingMethod === "fixed_units"
+                  ? "Stück"
+                  : form.sizingMethod === "fixed_amount"
+                    ? "Betrag"
+                    : "Prozent"}
+                <input
+                  value={form.sizingValue}
+                  onChange={(event) => setForm({ ...form, sizingValue: event.target.value })}
+                />
+              </label>
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={form.compounding}
+                  onChange={(event) => setForm({ ...form, compounding: event.target.checked })}
+                />
+                Compounding
+              </label>
+              <label>
+                Kosten
+                <select
+                  value={form.costPreset}
+                  onChange={(event) =>
+                    setForm({ ...form, costPreset: event.target.value as TestRunForm["costPreset"] })
+                  }
+                >
+                  <option value="zero">Keine Kosten</option>
+                  <option value="trade_republic">Trade Republic</option>
+                  <option value="ing">ING</option>
+                </select>
+              </label>
+              <label>
+                Von
+                <input
+                  type="date"
+                  value={form.start}
+                  onChange={(event) => setForm({ ...form, start: event.target.value })}
+                />
+              </label>
+              <label>
+                Bis
+                <input
+                  type="date"
+                  value={form.end}
+                  onChange={(event) => setForm({ ...form, end: event.target.value })}
+                />
+              </label>
+              <p className="builder-note">
+                Der Testlauf nutzt die Standardwerte der Parameter. Bei „Risiko“ kommt der Stop aus
+                dem Stop-Loss des Programms.{" "}
+                {origin !== null && !origin.dirty
+                  ? `Der Lauf wird mit ${origin.name} v${origin.version} verknüpft.`
+                  : "Ein ungespeicherter Entwurf läuft ohne Versionsbezug."}
+              </p>
+              <button type="submit" disabled={busy || !form.assetId}>
+                Testlauf starten
               </button>
             </form>
-          ) : null}
-          {asking ? (
-            <div className="builder-dialog">
-              <strong>{asking.text}</strong>
-              <button
-                type="button"
-                onClick={() => {
-                  asking.confirm();
-                  setAsking(null);
-                }}
-              >
-                Ja
-              </button>
-              <button type="button" onClick={() => setAsking(null)}>
-                Abbrechen
-              </button>
-            </div>
-          ) : null}
-          {message ? <p className="builder-message">{message}</p> : null}
-          <ProblemList problems={general} />
-
-          <div className={`builder-layout${libraryOpen ? " with-library" : ""}`}>
-            {libraryOpen ? (
-              <LibraryPanel
-                origin={origin}
-                refresh={libraryRefresh}
-                onOpen={openVersion}
-                onMessage={setMessage}
-              />
-            ) : null}
-            <div className="builder-flow">
-              <h2>Ablauf je Tagesschluss</h2>
-              <StatementList items={draft.program.body} path="body" ctx={ctx} onChange={changeBody} />
-            </div>
-
-            <aside className="builder-side">
-              <h2>Parameter</h2>
-              <ParameterTable
-                parameters={draft.parameters}
-                problems={ctx.problems}
-                onChange={changeParameters}
-              />
-
-              <h2>Prüfung</h2>
-              {check === null ? (
-                <p className="builder-note">Noch nicht geprüft.</p>
-              ) : check.problems.length === 0 ? (
-                <p className="builder-ok">Keine Probleme.</p>
-              ) : (
-                <ul className="builder-problems">
-                  {check.problems.map((problem, index) => (
-                    <li key={`${problem.path}-${index}`}>
-                      <code>{problem.path}</code> {problem.message}
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {check?.text ? (
-                <details className="builder-text">
-                  <summary>Kanonischer Text</summary>
-                  <pre>{check.text}</pre>
-                </details>
-              ) : null}
-
-              <h2>Testlauf</h2>
-              <form className="builder-run" onSubmit={(event) => void runTest(event)}>
-                <label>
-                  Asset
-                  <select
-                    value={form.assetId}
-                    onChange={(event) => setForm({ ...form, assetId: event.target.value })}
-                  >
-                    {assets.map((asset) => (
-                      <option key={asset.asset_id} value={asset.asset_id}>
-                        {asset.symbol} · {asset.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <p className="builder-note">
-                  Recherche-Universum. Watchlist und Chart zeigen weiterhin alle Titel.
-                </p>
-                <label>
-                  Größe
-                  <select
-                    value={form.sizingMethod}
-                    onChange={(event) =>
-                      setForm({
-                        ...form,
-                        sizingMethod: event.target.value as TestRunForm["sizingMethod"],
-                      })
-                    }
-                  >
-                    {SIZING.map(([value, label]) => (
-                      <option key={value} value={value}>
-                        {label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  {form.sizingMethod === "fixed_units"
-                    ? "Stück"
-                    : form.sizingMethod === "fixed_amount"
-                      ? "Betrag"
-                      : "Prozent"}
-                  <input
-                    value={form.sizingValue}
-                    onChange={(event) => setForm({ ...form, sizingValue: event.target.value })}
-                  />
-                </label>
-                <label className="check">
-                  <input
-                    type="checkbox"
-                    checked={form.compounding}
-                    onChange={(event) => setForm({ ...form, compounding: event.target.checked })}
-                  />
-                  Compounding
-                </label>
-                <label>
-                  Kosten
-                  <select
-                    value={form.costPreset}
-                    onChange={(event) =>
-                      setForm({ ...form, costPreset: event.target.value as TestRunForm["costPreset"] })
-                    }
-                  >
-                    <option value="zero">Keine Kosten</option>
-                    <option value="trade_republic">Trade Republic</option>
-                    <option value="ing">ING</option>
-                  </select>
-                </label>
-                <label>
-                  Von
-                  <input
-                    type="date"
-                    value={form.start}
-                    onChange={(event) => setForm({ ...form, start: event.target.value })}
-                  />
-                </label>
-                <label>
-                  Bis
-                  <input
-                    type="date"
-                    value={form.end}
-                    onChange={(event) => setForm({ ...form, end: event.target.value })}
-                  />
-                </label>
-                <p className="builder-note">
-                  Der Testlauf nutzt die Standardwerte der Parameter. Bei „Risiko“ kommt der Stop aus
-                  dem Stop-Loss des Programms.{" "}
-                  {origin !== null && !origin.dirty
-                    ? `Der Lauf wird mit ${origin.name} v${origin.version} verknüpft.`
-                    : "Ein ungespeicherter Entwurf läuft ohne Versionsbezug."}
-                </p>
-                <button type="submit" disabled={busy || !form.assetId}>
-                  Testlauf starten
-                </button>
-              </form>
-            </aside>
-          </div>
-        </>
-      )}
+          </aside>
+        </div>
+      </>
     </section>
   );
 }

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 
+import { PageHeader } from "../../components/PageHeader";
 import { ApiError } from "../../services/client";
 import { getDashboard, type Dashboard } from "../../services/overview";
 import { formatMoney } from "../watchlist/watchlistView";
@@ -29,8 +30,10 @@ export function DashboardPage() {
 
   return (
     <section className="page">
-      <h1>Dashboard</h1>
-      <p>Überblick über die gespeicherten Assets, die letzten Backtests und die Alerts.</p>
+      <PageHeader
+        title="Dashboard"
+        intro="Überblick über die gespeicherten Assets, die letzten Backtests und die Alerts."
+      />
       {error ? <p className="overview-error">{error}</p> : null}
       {dashboard === null ? (
         <p className="overview-note">Lade die Übersicht.</p>

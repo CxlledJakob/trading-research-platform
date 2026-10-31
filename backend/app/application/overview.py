@@ -73,6 +73,7 @@ class SettingsView:
     updated: int
     failed: int
     skipped: int
+    last_update: datetime | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -123,6 +124,7 @@ class Workspace:
             sum(item.status == UPDATED for item in updates),
             sum(item.status == FAILED for item in updates),
             sum(item.status == SKIPPED for item in updates),
+            max((item.updated_at for item in updates), default=None),
         )
 
     def update(self) -> UpdateReport:

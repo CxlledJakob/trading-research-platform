@@ -53,6 +53,7 @@ export type SettingsView = {
   updated: number;
   failed: number;
   skipped: number;
+  last_update: string | null;
 };
 
 export type UpdateReport = {

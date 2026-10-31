@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 
+import { PageHeader } from "../../components/PageHeader";
 import { ApiError } from "../../services/client";
 import {
   createTrade,
@@ -116,8 +117,7 @@ export function ManualBook({ account, title, intro }: ManualBookProps) {
 
   return (
     <section className="page">
-      <h1>{title}</h1>
-      <p>{intro}</p>
+      <PageHeader title={title} intro={intro} />
       {error ? <p className="account-error">{error}</p> : null}
       {book ? (
         <>

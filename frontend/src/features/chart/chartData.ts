@@ -1,9 +1,22 @@
 import type { Time, UTCTimestamp } from "lightweight-charts";
 
 import { CHART_DOWN, CHART_UP } from "../../design/palette";
-import type { AnalysisPoint, BarPoint, Timeframe } from "../../services/market";
+import type { RecentChart } from "../../app/recent";
+import type { AnalysisPoint, AssetSummary, BarPoint, Timeframe } from "../../services/market";
 
 export type ChartTime = Time;
+
+export function chosenAsset(
+  assets: readonly AssetSummary[],
+  requested: string,
+  recent: readonly RecentChart[],
+): string {
+  const known = new Set(assets.map((asset) => asset.asset_id));
+  if (known.has(requested)) {
+    return requested;
+  }
+  return recent.find((item) => known.has(item.assetId))?.assetId ?? assets[0]?.asset_id ?? "";
+}
 
 export type CandlePoint = {
   time: ChartTime;
