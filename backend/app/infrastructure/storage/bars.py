@@ -27,6 +27,21 @@ from app.infrastructure.storage.errors import StorageError
 
 
 @dataclass(frozen=True, slots=True)
+class StoredScan:
+    """Facts for one series, without building a bar per row."""
+
+    bar_count: int
+    first: datetime | None
+    last: datetime | None
+    duplicate: bool
+    backward: bool
+    ohlc_ok: bool
+    utc: bool
+    adjustment: str | None
+    source: str | None
+
+
+@dataclass(frozen=True, slots=True)
 class StoredCloses:
     """Close prices of one stored series, without the other bar fields."""
 
@@ -164,6 +179,52 @@ class ParquetBarStore:
             raise StorageError("stored series contains a duplicate timestamp")
         return tuple(sorted(bars, key=lambda bar: bar.timestamp))
 
+    def scan(
+        self,
+        asset_id: AssetId,
+        timeframe: Timeframe,
+        adjustment: Adjustment,
+    ) -> StoredScan | None:
+        """Read series facts. A missing file is None."""
+        path = _series_path(self._root, asset_id, timeframe, adjustment)
+        if not path.is_file():
+            return None
+        table = pq.read_table(
+            path,
+            columns=[
+                "asset_id",
+                "timeframe",
+                "adjustment",
+                "timestamp",
+                "open",
+                "high",
+                "low",
+                "close",
+                "source",
+            ],
+        )
+        metadata = table.schema.metadata or {}
+        if metadata.get(_SCHEMA_KEY) != _SCHEMA_VERSION:
+            raise StorageError("unsupported bar file")
+        if table.num_rows == 0:
+            return StoredScan(0, None, None, False, False, True, True, None, None)
+        _require_identity(table, asset_id, timeframe, adjustment)
+        timestamps = table.column("timestamp")
+        duplicate, backward = _adjacent_order(timestamps)
+        first = pc.min(timestamps).as_py() if backward else timestamps[0].as_py()
+        last = pc.max(timestamps).as_py() if backward else timestamps[-1].as_py()
+        return StoredScan(
+            bar_count=table.num_rows,
+            first=first if isinstance(first, datetime) else None,
+            last=last if isinstance(last, datetime) else None,
+            duplicate=duplicate,
+            backward=backward,
+            ohlc_ok=_ohlc_holds(table),
+            utc=_timestamp_is_utc(table),
+            adjustment=_only(table.column("adjustment")),
+            source=_only(table.column("source")),
+        )
+
     def series_stamp(
         self,
         asset_id: AssetId,
@@ -226,6 +287,67 @@ class ParquetBarStore:
             Decimal(str(value)) for value in table.column("close").to_pylist()
         )
         return StoredCloses(currency, to_utc(timestamp), closes)
+
+
+def _require_identity(
+    table: pa.Table,
+    asset_id: AssetId,
+    timeframe: Timeframe,
+    adjustment: Adjustment,
+) -> None:
+    expected = {
+        "asset_id": asset_id.value,
+        "timeframe": timeframe.value,
+        "adjustment": adjustment.value,
+    }
+    for name, value in expected.items():
+        if not _column_equals(table.column(name), value):
+            raise StorageError("stored bar does not match its series file")
+
+
+def _adjacent_order(timestamps: pa.ChunkedArray) -> tuple[bool, bool]:
+    count = len(timestamps)
+    if count < 2:
+        return False, False
+    previous = timestamps.slice(0, count - 1)
+    current = timestamps.slice(1)
+    duplicate = bool(pc.any(pc.equal(current, previous)).as_py())
+    backward = bool(pc.any(pc.less(current, previous)).as_py())
+    return duplicate, backward
+
+
+def _ohlc_holds(table: pa.Table) -> bool:
+    try:
+        open_ = pc.cast(table.column("open"), pa.float64(), safe=False)
+        high = pc.cast(table.column("high"), pa.float64(), safe=False)
+        low = pc.cast(table.column("low"), pa.float64(), safe=False)
+        close = pc.cast(table.column("close"), pa.float64(), safe=False)
+    except (pa.ArrowInvalid, pa.ArrowNotImplementedError):
+        return False
+    checks = (
+        pc.greater(open_, 0),
+        pc.greater(high, 0),
+        pc.greater(low, 0),
+        pc.greater(close, 0),
+        pc.greater_equal(high, low),
+        pc.greater_equal(high, open_),
+        pc.greater_equal(high, close),
+        pc.less_equal(low, open_),
+        pc.less_equal(low, close),
+    )
+    return all(bool(pc.all(item).as_py()) for item in checks)
+
+
+def _timestamp_is_utc(table: pa.Table) -> bool:
+    zone = table.schema.field("timestamp").type.tz
+    return isinstance(zone, str) and zone.upper() == "UTC"
+
+
+def _only(column: pa.ChunkedArray) -> str | None:
+    values = pc.unique(column).to_pylist()
+    if len(values) != 1 or not isinstance(values[0], str):
+        return None
+    return values[0]
 
 
 def _column_equals(column: pa.ChunkedArray, value: str) -> bool:

@@ -16,7 +16,7 @@ from app.domain.ids import AssetId
 from app.domain.market_data.bar import Adjustment, Bar, Timeframe
 from app.infrastructure.storage.alerts import SqliteAlertRepository
 from app.infrastructure.storage.assets import SqliteAssetRepository
-from app.infrastructure.storage.bars import ParquetBarStore, StoredCloses
+from app.infrastructure.storage.bars import ParquetBarStore, StoredCloses, StoredScan
 from app.infrastructure.storage.database import connect, initialize
 from app.infrastructure.storage.errors import StorageError
 from app.infrastructure.storage.experiments import SqliteExperimentRepository
@@ -108,6 +108,15 @@ class Storage:
             start=start,
             end=end,
         )
+
+    def scan_bars(
+        self,
+        asset_id: AssetId,
+        timeframe: Timeframe,
+        adjustment: Adjustment,
+    ) -> StoredScan | None:
+        """Series facts for data health. A missing file is None."""
+        return self.bars.scan(asset_id, timeframe, adjustment)
 
     def series_stamp(
         self,

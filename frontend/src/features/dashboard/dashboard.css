@@ -50,6 +50,11 @@
   cursor: pointer;
 }
 
-.overview-error {
+.overview-error,
+.health-error {
   color: #e08b86;
+}
+
+.health-warning {
+  color: #d7c4a3;
 }

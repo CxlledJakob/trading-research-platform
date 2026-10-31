@@ -53,6 +53,7 @@ from app.api.dto import (
     RateResponse,
     RunDetailResponse,
     RunSummaryResponse,
+    SeriesHealthResponse,
     SettingsResponse,
     StrategyResponse,
     TradeRequest,
@@ -78,6 +79,7 @@ from app.api.dto import (
     rate_response,
     run_detail_response,
     run_summary_response,
+    series_health_response,
     settings_response,
     strategy_response,
     update_report_response,
@@ -85,6 +87,7 @@ from app.api.dto import (
 )
 from app.application import builder
 from app.application.alerts import AlertBook
+from app.application.data_health import DataHealth
 from app.application.errors import InvalidRequest, NotFound
 from app.application.experiments import Experiments
 from app.application.library import Library
@@ -472,6 +475,12 @@ def _router() -> APIRouter:
     def get_dashboard(workspace: Workspace = Depends(_workspace)) -> DashboardResponse:
         return dashboard_response(workspace.overview())
 
+    @router.get("/data-health", response_model=list[SeriesHealthResponse])
+    def get_data_health(
+        health: DataHealth = Depends(_data_health),
+    ) -> list[SeriesHealthResponse]:
+        return [series_health_response(row) for row in health.report()]
+
     @router.get("/settings", response_model=SettingsResponse)
     def get_settings(workspace: Workspace = Depends(_workspace)) -> SettingsResponse:
         return settings_response(workspace.settings())
@@ -502,6 +511,10 @@ class _OneDatabaseUser:
             return
         async with self._lock:
             await self._app(scope, receive, send)
+
+
+def _data_health(request: Request) -> DataHealth:
+    return DataHealth(request.app.state.storage)
 
 
 def _research(request: Request) -> Research:

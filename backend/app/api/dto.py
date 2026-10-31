@@ -47,6 +47,7 @@ from app.domain.alerts import AlertEvent, AlertRule
 from app.domain.analysis.conditions import Condition
 from app.domain.analysis.engine import Analysis
 from app.domain.execution.costs import CostProfile
+from app.domain.market_data.health import SeriesHealth
 from app.domain.money import Money
 from app.domain.performance.report import EquityPoint, JournalEntry, TradeMetrics
 from app.domain.portfolio.manual import BookTrade
@@ -1623,6 +1624,23 @@ class UpdateReportResponse(BaseModel):
     failures: list[UpdateStatusResponse]
 
 
+class HealthCheckResponse(BaseModel):
+    name: str
+    status: str
+    detail: str
+
+
+class SeriesHealthResponse(BaseModel):
+    asset_id: str
+    symbol: str
+    timeframe: str
+    status: str
+    first: datetime | None
+    last: datetime | None
+    bar_count: int
+    checks: list[HealthCheckResponse]
+
+
 def dashboard_response(view: Overview) -> DashboardResponse:
     return DashboardResponse(
         asset_count=view.asset_count,
@@ -1683,6 +1701,22 @@ def update_report_response(report: UpdateReport) -> UpdateReportResponse:
         failed=report.failed,
         skipped=report.skipped,
         failures=[_update_status(item) for item in report.failures],
+    )
+
+
+def series_health_response(row: SeriesHealth) -> SeriesHealthResponse:
+    return SeriesHealthResponse(
+        asset_id=row.asset_id.value,
+        symbol=row.symbol,
+        timeframe=row.timeframe.value,
+        status=row.status,
+        first=row.first,
+        last=row.last,
+        bar_count=row.bar_count,
+        checks=[
+            HealthCheckResponse(name=item.name, status=item.status, detail=item.detail)
+            for item in row.checks
+        ],
     )
 
 

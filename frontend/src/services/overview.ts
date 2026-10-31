@@ -66,8 +66,29 @@ export function getDashboard(): Promise<Dashboard> {
   return apiGet("/dashboard");
 }
 
+export type HealthCheck = {
+  name: string;
+  status: string;
+  detail: string;
+};
+
+export type SeriesHealth = {
+  asset_id: string;
+  symbol: string;
+  timeframe: string;
+  status: string;
+  first: string | null;
+  last: string | null;
+  bar_count: number;
+  checks: HealthCheck[];
+};
+
 export function getSettings(): Promise<SettingsView> {
   return apiGet("/settings");
+}
+
+export function getDataHealth(): Promise<SeriesHealth[]> {
+  return apiGet("/data-health");
 }
 
 export function runDataUpdate(): Promise<UpdateReport> {

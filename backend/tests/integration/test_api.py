@@ -9,11 +9,13 @@ from fastapi.testclient import TestClient
 from app.api.app import create_app
 from app.application.research import Research
 from app.domain.assets.asset import Asset, AssetType
+from app.domain.assets.mapping import SymbolMapping
 from app.domain.ids import AssetId
 from app.domain.market_data.bar import Adjustment, Bar, Timeframe
 from app.domain.money import Currency, Money
 from app.domain.quantity import Quantity
 from app.infrastructure.storage import open_storage
+from app.infrastructure.storage.updates import SeriesUpdate
 
 _ASSET = Asset(
     asset_id=AssetId.parse("asset-sie"),
@@ -294,3 +296,111 @@ def test_a_deep_asset_imports_five_minute_bars_as_raw(tmp_path) -> None:
     assert replaced["bars"][1]["close"] == "108"
     assert other.status_code == 422
     assert other.json()["detail"] == "this series already belongs to another source"
+
+
+def test_data_health_reports_a_rejected_bar_without_blocking_a_backtest(
+    tmp_path,
+) -> None:
+    storage = open_storage(tmp_path)
+    apple = Asset(
+        asset_id=AssetId.parse("asset-aapl"),
+        symbol="AAPL",
+        name="AAPL",
+        asset_type=AssetType.STOCK,
+        currency=Currency.parse("USD"),
+    )
+    bayn = Asset(
+        asset_id=AssetId.parse("asset-bayn"),
+        symbol="BAYN",
+        name="BAYN",
+        asset_type=AssetType.STOCK,
+        currency=Currency.parse("EUR"),
+    )
+    storage.assets.insert(apple)
+    storage.assets.insert(bayn)
+    storage.mappings.insert(
+        SymbolMapping(
+            asset_id=apple.asset_id,
+            provider="yfinance",
+            provider_symbol="AAPL",
+            timeframe=Timeframe.DAILY,
+            priority=1,
+        )
+    )
+    storage.write_bars(
+        (
+            _priced(apple, 19, "100"),
+            _priced(apple, 20, "110"),
+        )
+    )
+    storage.updates.save(_update(apple, Timeframe.DAILY, "updated", ""))
+    storage.updates.save(
+        _update(apple, Timeframe.H4, "failed", "no symbol mapping for this timeframe")
+    )
+    storage.updates.save(
+        _update(bayn, Timeframe.DAILY, "failed", "high must cover open and close")
+    )
+    app = create_app(storage)
+
+    with TestClient(app) as client:
+        body = client.get("/data-health").json()
+        ran = client.post(
+            "/backtests",
+            json={
+                "asset_id": "asset-aapl",
+                "strategy": "protected_entry",
+                "parameters": {"stop": "90"},
+                "sizing": {"method": "fixed_units", "units": "1"},
+                "costs": {"preset": "zero"},
+            },
+        )
+        missing = client.post(
+            "/backtests",
+            json={
+                "asset_id": "asset-bayn",
+                "strategy": "protected_entry",
+                "parameters": {"stop": "90"},
+                "sizing": {"method": "fixed_units", "units": "1"},
+                "costs": {"preset": "zero"},
+            },
+        )
+
+    rows = {(row["symbol"], row["timeframe"]): row for row in body}
+    assert rows[("BAYN", "1day")]["status"] == "error"
+    assert rows[("BAYN", "1day")]["checks"][0]["detail"] == (
+        "high must cover open and close"
+    )
+    assert ("AAPL", "4h") not in rows
+    assert rows[("AAPL", "1day")]["status"] == "warning"
+    assert ran.status_code == 200
+    assert missing.status_code == 404
+
+
+def _priced(asset: Asset, day: int, close: str) -> Bar:
+    return Bar(
+        asset_id=asset.asset_id,
+        timeframe=Timeframe.DAILY,
+        timestamp=datetime(2026, 10, day, tzinfo=timezone.utc),
+        open=Money.of("100", asset.currency.code),
+        high=Money.of("110", asset.currency.code),
+        low=Money.of("90", asset.currency.code),
+        close=Money.of(close, asset.currency.code),
+        volume=Quantity.of("1"),
+        adjustment=Adjustment.SPLIT,
+        source="yfinance",
+    )
+
+
+def _update(
+    asset: Asset, timeframe: Timeframe, status: str, error: str
+) -> SeriesUpdate:
+    return SeriesUpdate(
+        asset_id=asset.asset_id,
+        timeframe=timeframe,
+        adjustment=Adjustment.SPLIT,
+        source="yfinance",
+        updated_at=datetime(2026, 10, 21, tzinfo=timezone.utc),
+        bar_count=0,
+        status=status,
+        error=error,
+    )
