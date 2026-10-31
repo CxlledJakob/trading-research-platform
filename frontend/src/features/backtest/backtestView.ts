@@ -1,8 +1,9 @@
+import { CHART_DOWN, CHART_UP } from "../../design/palette";
 import { chartTime, type ChartMarker, type PriceLine } from "../chart/chartData";
 import type { EquityRow, JournalRow, RunSummary } from "../../services/backtests";
 
-const ENTRY_COLOR = "#6dce9a";
-const EXIT_COLOR = "#e08b86";
+const ENTRY_COLOR = CHART_UP;
+const EXIT_COLOR = CHART_DOWN;
 
 const EXIT_LABELS: Record<string, string> = {
   exit: "Verkauf",

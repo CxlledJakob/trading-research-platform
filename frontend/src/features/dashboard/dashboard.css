@@ -52,9 +52,9 @@
 
 .overview-error,
 .health-error {
-  color: #e08b86;
+  color: var(--down);
 }
 
 .health-warning {
-  color: #d7c4a3;
+  color: var(--warn);
 }

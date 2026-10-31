@@ -40,7 +40,7 @@
 }
 
 .watchlist-table tbody tr:hover td {
-  background: #1b242e;
+  background: color-mix(in srgb, var(--primary) 7%, var(--bg));
 }
 
 .sort-button {
@@ -103,11 +103,11 @@ th.num .sort-button {
 }
 
 .move-up {
-  color: #8fe0b2;
+  color: var(--up);
 }
 
 .move-down {
-  color: #f0aaa4;
+  color: var(--down);
 }
 
 .move-flat {
@@ -129,11 +129,11 @@ th.num .sort-button {
 }
 
 .arrow-up {
-  color: #6dce9a;
+  color: var(--up);
 }
 
 .arrow-down {
-  color: #e08b86;
+  color: var(--down);
 }
 
 .arrow-flat {
@@ -162,7 +162,7 @@ th.num .sort-button {
   width: 52px;
   height: 5px;
   border-radius: 99px;
-  background: #2a3440;
+  background: var(--line);
 }
 
 .rsi-mark {
@@ -176,9 +176,9 @@ th.num .sort-button {
 }
 
 .rsi-low {
-  background: #6dce9a;
+  background: var(--up);
 }
 
 .rsi-high {
-  background: #e08b86;
+  background: var(--down);
 }

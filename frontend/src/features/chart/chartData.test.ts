@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 
+import { CHART_DOWN } from "../../design/palette";
 import { seriesPath } from "../../services/market";
 import { buildChartModel, chartTime, chartTimeframes } from "./chartData";
 
@@ -55,7 +56,7 @@ it("drops warmup values and keeps the candle", () => {
   expect(model.candles).toEqual([{ time: "2024-01-02", open: 10, high: 12, low: 9, close: 11 }]);
   expect(model.sma50).toEqual([]);
   expect(model.macd).toEqual([{ time: "2024-01-02", value: 0.5 }]);
-  expect(model.macdHistogram[0]?.color).toBe("#d08b86");
+  expect(model.macdHistogram[0]?.color).toBe(CHART_DOWN);
 });
 
 it("requests an inclusive UTC day", () => {

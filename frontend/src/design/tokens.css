@@ -1,0 +1,98 @@
+:root {
+  color-scheme: light;
+  --font: "Inter Variable", "Segoe UI", system-ui, sans-serif;
+
+  --bg: #eef6fb;
+  --surface: rgba(255, 255, 255, 0.66);
+  --surface-solid: #ffffff;
+  --surface-2: rgba(255, 255, 255, 0.45);
+  --surface-hover: rgba(5, 131, 198, 0.07);
+  --line: rgba(5, 131, 198, 0.16);
+  --text: #0a2233;
+  --muted: #557083;
+
+  --primary: #0583c6;
+  --primary-strong: #046a9f;
+  --primary-soft: rgba(5, 131, 198, 0.12);
+  --secondary: #d83995;
+  --secondary-soft: rgba(216, 57, 149, 0.12);
+  --on-primary: #ffffff;
+
+  --up: #0b8f63;
+  --down: #d33a45;
+  --warn: #a86a0c;
+
+  --glow-primary: rgba(5, 131, 198, 0.55);
+  --glow-secondary: rgba(216, 57, 149, 0.38);
+  --glow-base: rgba(59, 176, 232, 0.28);
+  --motif-opacity: 0.32;
+
+  --radius-s: 8px;
+  --radius-m: 12px;
+  --radius-l: 18px;
+  --shadow: 0 8px 32px rgba(5, 60, 100, 0.1);
+
+  --panel: var(--surface-solid);
+  --accent: var(--primary);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --bg: #07131d;
+  --surface: rgba(255, 255, 255, 0.055);
+  --surface-solid: #0c1c28;
+  --surface-2: rgba(255, 255, 255, 0.08);
+  --surface-hover: rgba(92, 196, 242, 0.08);
+  --line: rgba(148, 205, 240, 0.14);
+  --text: #e8f3fa;
+  --muted: #8ba3b4;
+
+  --primary: #2ba3e0;
+  --primary-strong: #5cc4f2;
+  --primary-soft: rgba(43, 163, 224, 0.16);
+  --secondary: #e4529f;
+  --secondary-soft: rgba(228, 82, 159, 0.16);
+  --on-primary: #ffffff;
+
+  --up: #2bd48f;
+  --down: #ff5a64;
+  --warn: #e7b547;
+
+  --glow-primary: rgba(30, 154, 214, 0.42);
+  --glow-secondary: rgba(228, 82, 159, 0.28);
+  --glow-base: rgba(92, 196, 242, 0.12);
+  --motif-opacity: 0.4;
+
+  --shadow: 0 8px 32px rgba(0, 0, 0, 0.35);
+}
+
+html {
+  font-family: var(--font);
+  font-feature-settings: "tnum" 1, "cv11" 1;
+  line-height: 1.45;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  color: var(--text);
+  background:
+    radial-gradient(800px 500px at 12% -4%, var(--glow-primary), transparent 70%),
+    radial-gradient(700px 420px at 88% 6%, var(--glow-secondary), transparent 65%),
+    radial-gradient(900px 600px at 50% 110%, var(--glow-base), transparent 70%),
+    var(--bg);
+  background-attachment: fixed;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 38%, transparent);
+}

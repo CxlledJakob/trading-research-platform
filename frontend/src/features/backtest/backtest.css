@@ -137,7 +137,7 @@
 }
 
 .rejections {
-  color: #f0aaa4;
+  color: var(--down);
 }
 
 .backtest-source summary {

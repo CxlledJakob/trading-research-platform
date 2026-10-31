@@ -1,32 +1,37 @@
 import { ColorType, LineSeries, createChart } from "lightweight-charts";
 import { useEffect, useRef } from "react";
 
+import { SERIES, chartChrome } from "../../design/palette";
+import { useTheme } from "../../design/theme";
 import { equityPoints } from "./backtestView";
 import type { EquityRow } from "../../services/backtests";
 
 export function EquityChart({ rows }: { rows: EquityRow[] }) {
   const container = useRef<HTMLDivElement>(null);
+  const { theme } = useTheme();
 
   useEffect(() => {
     const element = container.current;
     if (element === null) {
       return;
     }
+    const chrome = chartChrome();
     const chart = createChart(element, {
       autoSize: true,
       layout: {
-        background: { type: ColorType.Solid, color: "#101418" },
-        textColor: "#93a1af",
+        background: { type: ColorType.Solid, color: "transparent" },
+        textColor: chrome.text,
+        fontFamily: "Inter Variable, Segoe UI, sans-serif",
       },
       grid: {
-        vertLines: { color: "#2a3440" },
-        horzLines: { color: "#2a3440" },
+        vertLines: { color: chrome.grid },
+        horzLines: { color: chrome.grid },
       },
-      rightPriceScale: { borderColor: "#2a3440" },
-      timeScale: { borderColor: "#2a3440" },
+      rightPriceScale: { borderColor: chrome.grid },
+      timeScale: { borderColor: chrome.grid },
     });
     const series = chart.addSeries(LineSeries, {
-      color: "#8fb7d6",
+      color: SERIES.blue,
       lineWidth: 2,
       priceLineVisible: false,
       lastValueVisible: false,
@@ -34,7 +39,7 @@ export function EquityChart({ rows }: { rows: EquityRow[] }) {
     series.setData(equityPoints(rows));
     chart.timeScale().fitContent();
     return () => chart.remove();
-  }, [rows]);
+  }, [rows, theme]);
 
   return <div ref={container} className="equity-chart" role="img" aria-label="Equity" />;
 }

@@ -1,5 +1,6 @@
 import type { Time, UTCTimestamp } from "lightweight-charts";
 
+import { CHART_DOWN, CHART_UP } from "../../design/palette";
 import type { AnalysisPoint, BarPoint, Timeframe } from "../../services/market";
 
 export type ChartTime = Time;
@@ -47,9 +48,6 @@ export type ChartModel = {
   macdSignal: LinePoint[];
   macdHistogram: HistogramPoint[];
 };
-
-const HISTOGRAM_UP = "#9dcea8";
-const HISTOGRAM_DOWN = "#d08b86";
 
 export function chartTimeframes(
   deepIntraday: boolean,
@@ -115,7 +113,7 @@ export function buildChartModel(
       macdHistogram.push({
         time,
         value: histogram,
-        color: histogram < 0 ? HISTOGRAM_DOWN : HISTOGRAM_UP,
+        color: histogram < 0 ? CHART_DOWN : CHART_UP,
       });
     }
   }

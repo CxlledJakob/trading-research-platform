@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useSearchParams } from "react-router-dom";
 
+import { SERIES } from "../../design/palette";
 import { ApiError } from "../../services/client";
 import {
   getAnalysis,
@@ -212,13 +213,13 @@ export function ChartPage() {
       {notice ? <p className="chart-message">{notice}</p> : null}
       <ul className="chart-legend">
         <li>
-          <span className="swatch swatch-sma50" /> SMA 50
+          <span className="swatch" style={{ background: SERIES.blue }} /> SMA 50
         </li>
         <li>
-          <span className="swatch swatch-sma100" /> SMA 100
+          <span className="swatch" style={{ background: SERIES.pink }} /> SMA 100
         </li>
         <li>
-          <span className="swatch swatch-sma200" /> SMA 200
+          <span className="swatch" style={{ background: SERIES.violet }} /> SMA 200
         </li>
         <li>RSI und MACD liegen unter dem Kurs.</li>
       </ul>

@@ -10,6 +10,8 @@ import {
 } from "lightweight-charts";
 import { useEffect, useRef } from "react";
 
+import { CHART_DOWN, CHART_UP, SERIES, chartChrome } from "../../design/palette";
+import { useTheme } from "../../design/theme";
 import type { Timeframe } from "../../services/market";
 import type { ChartMarker, ChartModel, PriceLine } from "./chartData";
 
@@ -30,25 +32,28 @@ export function PriceChart({
   priceLines = NO_LINES,
 }: PriceChartProps) {
   const container = useRef<HTMLDivElement>(null);
+  const { theme } = useTheme();
 
   useEffect(() => {
     const element = container.current;
     if (element === null) {
       return;
     }
+    const chrome = chartChrome();
     const chart = createChart(element, {
       autoSize: true,
       layout: {
-        background: { type: ColorType.Solid, color: "#101418" },
-        textColor: "#93a1af",
+        background: { type: ColorType.Solid, color: "transparent" },
+        textColor: chrome.text,
+        fontFamily: "Inter Variable, Segoe UI, sans-serif",
       },
       grid: {
-        vertLines: { color: "#2a3440" },
-        horzLines: { color: "#2a3440" },
+        vertLines: { color: chrome.grid },
+        horzLines: { color: chrome.grid },
       },
-      rightPriceScale: { borderColor: "#2a3440" },
+      rightPriceScale: { borderColor: chrome.grid },
       timeScale: {
-        borderColor: "#2a3440",
+        borderColor: chrome.grid,
         timeVisible: timeframe === "4h",
         secondsVisible: false,
       },
@@ -60,18 +65,18 @@ export function PriceChart({
           : undefined,
     });
     const candles = chart.addSeries(CandlestickSeries, {
-      upColor: "#9dcea8",
-      downColor: "#d08b86",
+      upColor: CHART_UP,
+      downColor: CHART_DOWN,
       borderVisible: false,
-      wickUpColor: "#9dcea8",
-      wickDownColor: "#d08b86",
+      wickUpColor: CHART_UP,
+      wickDownColor: CHART_DOWN,
     });
-    const sma50 = chart.addSeries(LineSeries, line("#8fb7d6"));
-    const sma100 = chart.addSeries(LineSeries, line("#d7c4a3"));
-    const sma200 = chart.addSeries(LineSeries, line("#c4b4d6"));
-    const rsi = chart.addSeries(LineSeries, line("#8fb7d6"), 1);
-    const macd = chart.addSeries(LineSeries, line("#8fb7d6"), 2);
-    const macdSignal = chart.addSeries(LineSeries, line("#d7c4a3"), 2);
+    const sma50 = chart.addSeries(LineSeries, line(SERIES.blue));
+    const sma100 = chart.addSeries(LineSeries, line(SERIES.pink));
+    const sma200 = chart.addSeries(LineSeries, line(SERIES.violet));
+    const rsi = chart.addSeries(LineSeries, line(SERIES.blue), 1);
+    const macd = chart.addSeries(LineSeries, line(SERIES.blue), 2);
+    const macdSignal = chart.addSeries(LineSeries, line(SERIES.pink), 2);
     const histogram = chart.addSeries(HistogramSeries, { priceLineVisible: false }, 2);
     candles.setData(model.candles);
     sma50.setData(model.sma50);
@@ -98,7 +103,7 @@ export function PriceChart({
     panes[2]?.setStretchFactor(1);
     chart.timeScale().fitContent();
     return () => chart.remove();
-  }, [model, timeframe, markers, priceLines]);
+  }, [model, timeframe, markers, priceLines, theme]);
 
   return <div ref={container} className="price-chart" role="img" aria-label="Kurschart" />;
 }

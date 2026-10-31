@@ -36,7 +36,7 @@
 }
 
 .builder-ok {
-  color: #6dce9a;
+  color: var(--up);
 }
 
 .builder-layout {
@@ -77,7 +77,7 @@
 }
 
 .builder-origin.dirty {
-  color: #c9a227;
+  color: var(--warn);
 }
 
 .library-panel {
@@ -198,21 +198,21 @@
 }
 
 .flow-card.kind-if {
-  border-left-color: #c9a227;
+  border-left-color: var(--warn);
 }
 
 .flow-card.kind-buy {
-  border-left-color: #6dce9a;
+  border-left-color: var(--up);
 }
 
 .flow-card.kind-sell,
 .flow-card.kind-close {
-  border-left-color: #e08b86;
+  border-left-color: var(--down);
 }
 
 .flow-card.kind-set_stop,
 .flow-card.kind-set_target {
-  border-left-color: #8fa8e0;
+  border-left-color: var(--secondary);
 }
 
 .flow-card header {
@@ -349,12 +349,12 @@
 .has-problem > input,
 tr.has-problem input,
 .flow-card.has-problem {
-  border-color: #e08b86;
+  border-color: var(--down);
 }
 
 .node-problems,
 .builder-problems {
-  color: #f0aaa4;
+  color: var(--down);
   font-size: 0.8rem;
   margin: 4px 0;
   padding-left: 18px;
@@ -569,7 +569,7 @@ tr.has-problem input,
 }
 
 .optimizer-recommended td {
-  background: color-mix(in srgb, var(--accent, #3b82f6) 14%, transparent);
+  background: var(--primary-soft);
   font-weight: 500;
 }
 

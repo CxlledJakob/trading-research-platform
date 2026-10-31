@@ -64,7 +64,7 @@
 }
 
 .alert-error {
-  color: #e08b86;
+  color: var(--down);
 }
 
 .alert-table {

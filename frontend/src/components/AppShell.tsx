@@ -2,6 +2,8 @@ import type { ReactNode } from "react";
 import { NavLink } from "react-router-dom";
 
 import { pages } from "../app/routes";
+import { Backdrop } from "../design/Backdrop";
+import { ThemeToggle } from "../design/ThemeToggle";
 import { ApiStatus } from "./ApiStatus";
 
 type AppShellProps = {
@@ -11,6 +13,7 @@ type AppShellProps = {
 export function AppShell({ children }: AppShellProps) {
   return (
     <div className="shell">
+      <Backdrop />
       <aside className="sidebar">
         <p className="brand">Trading Research</p>
         <nav aria-label="Hauptnavigation">
@@ -29,6 +32,7 @@ export function AppShell({ children }: AppShellProps) {
       <div className="workspace">
         <header className="topbar">
           <ApiStatus />
+          <ThemeToggle />
         </header>
         <main>{children}</main>
       </div>

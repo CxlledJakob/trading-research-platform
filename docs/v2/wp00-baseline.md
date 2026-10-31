@@ -86,6 +86,32 @@ Diese Punkte werden zu Beginn des jeweiligen WP geklärt.
 - Die V2-Dokumente tragen intern „Version 3.0“. Das ist die Fassung der Dokumente. Die Produktversion ist V2.
 - Der Master Context nennt bei V1 „fixed €“. V1 rechnet feste Beträge in der Instrumentwährung. V2 behält das bei.
 
-## 7. Nächster Schritt
+## 7. Neue Reihenfolge ab 31.10.2026
+
+WP00 bis WP20 sind umgesetzt. Die Oberfläche kommt jetzt vor den übrigen Research-Paketen. Die Nummern aus dem Projektplan bleiben erhalten. Die neuen Pakete heißen UI1 bis UI3 und FV1.
+
+| Schritt | Paket | Inhalt |
+|---|---|---|
+| 1 | UI1 Design-Grundlage | Branding und Design-Identität mit Wiedererkennungswert, Farben, Schrift, Abstände, Grundbausteine (Buttons, Tabellen, Karten, Tabs, Status). Grundlage sind Referenzbilder des Nutzers |
+| 2 | UI2 App-Rahmen und Navigation | neue Navigation mit Gruppen, Platz für den Umschalter „Research-Plattform / FinVault“. Übernimmt WP30 |
+| 3 | UI3 Seiten im neuen Design | alle Seiten auf die Grundbausteine. Dashboard und Chart behalten ihre Funktionen |
+| 4 | WP22 Watchlist 2.0 | Tabelle mit Preis, Veränderung zum Vortag, Trendpfeilen, RSI, Moving Averages mit Währung, Gruppen, Filter, Sparklines, wählbare Spalten |
+| 5 | WP23 Calculated Columns | eigene Indikatoren als Spalten der Watchlist |
+| 6 | FV1 FinVault-Anbindung | Umschalter in der App, FinVault zeigt Watchlist, Dashboard und Chart |
+| 7 | WP21, WP24 bis WP29, WP31 bis WP34 | Research-Pakete in der bisherigen Reihenfolge |
+
+### FinVault
+
+FinVault ist heute ein Obsidian-Vault mit Flows und Python-Skripten. Daraus soll eine App werden.
+
+| Phase | Stand |
+|---|---|
+| 1 | FinVault übernimmt Backend, Watchlist, Dashboard und Chart dieser Plattform vollständig |
+| 2 | FinVault stellt intern auf die eigenen Titel aus dem Vault um |
+| 3 | langfristig werden diese Plattform und FinVault (Vault plus App) zusammengeführt |
+
+Der technische Weg der Übernahme wird zu Beginn von FV1 entschieden. Damit ist auch der offene Punkt „Workspace“ aus Abschnitt 5 eingegrenzt: ein Workspace ist die Wahl zwischen Research-Plattform und FinVault.
+
+## 8. Nächster Schritt
 
 WP01 Backtrader Review und PoC: Konzeptvergleich und die fünf Vergleichsfälle Buy/Sell, SL/TP, Trailing, 4H-Intrabar sowie Commission/Slippage. Backtrader läuft dabei nur als PoC-Abhängigkeit außerhalb des Kerns.
