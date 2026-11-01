@@ -2,8 +2,15 @@ import { useEffect, useId, useState, type FormEvent, type ReactNode } from "reac
 import { Link } from "react-router-dom";
 
 import { ApiError } from "../../services/client";
-import { putTaxonomy, type Taxonomy, type WatchlistRow } from "../../services/watchlist";
+import {
+  putTaxonomy,
+  type Collection,
+  type Taxonomy,
+  type UserLabel,
+  type WatchlistRow,
+} from "../../services/watchlist";
 import { LabelChip, RsiBar, Sparkline } from "./BoardParts";
+import { MarksPanel } from "./MarksPanel";
 import {
   countryLabel,
   formatPercent,
@@ -22,6 +29,12 @@ type FocusCardProps = {
   prefs: BoardPrefs;
   onClose: () => void;
   onTaxonomy: (assetId: string, taxonomy: Taxonomy) => void;
+  labels: readonly UserLabel[];
+  collections: readonly Collection[];
+  onLabel: (label: UserLabel) => void;
+  onDropLabel: (labelId: string) => void;
+  onLabelMembership: (assetId: string, labelIds: readonly string[]) => void;
+  onCollectionMembership: (assetId: string, collectionIds: readonly string[]) => void;
 };
 
 const TAXONOMY_FIELDS: readonly { id: keyof Taxonomy; label: string; hint: string }[] = [
@@ -31,7 +44,19 @@ const TAXONOMY_FIELDS: readonly { id: keyof Taxonomy; label: string; hint: strin
   { id: "industry", label: "Branche", hint: "z. B. Maschinenbau" },
 ];
 
-export function FocusCard({ row, rows, prefs, onClose, onTaxonomy }: FocusCardProps) {
+export function FocusCard({
+  row,
+  rows,
+  prefs,
+  onClose,
+  onTaxonomy,
+  labels,
+  collections,
+  onLabel,
+  onDropLabel,
+  onLabelMembership,
+  onCollectionMembership,
+}: FocusCardProps) {
   const spark = row.spark;
   const change = spark?.change ?? null;
   const move = changeDirection(row.daily_change);
@@ -98,14 +123,24 @@ export function FocusCard({ row, rows, prefs, onClose, onTaxonomy }: FocusCardPr
           <PerformanceBar key={period.id} label={period.short} value={row.performance[period.id]} />
         ))}
       </div>
-      <div className="label-s focus-section">Labels</div>
+      <div className="label-s focus-section">Auto-Labels</div>
       <div className="tile-labels">
         {row.labels.length === 0 ? <span className="ui-note">Keine Auto-Labels</span> : null}
         {row.labels.map((code) => (
           <LabelChip key={code} code={code} />
         ))}
       </div>
-      <TaxonomyPanel key={row.asset_id} row={row} rows={rows} onSaved={onTaxonomy} />
+      <MarksPanel
+        key={row.asset_id}
+        row={row}
+        labels={labels}
+        collections={collections}
+        onLabel={onLabel}
+        onDropLabel={onDropLabel}
+        onLabelMembership={onLabelMembership}
+        onCollectionMembership={onCollectionMembership}
+      />
+      <TaxonomyPanel key={`${row.asset_id}-taxonomy`} row={row} rows={rows} onSaved={onTaxonomy} />
       <div className="focus-actions">
         <Link className="ui-btn ui-btn-primary" to={`/chart?asset=${encodeURIComponent(row.asset_id)}`}>
           Im Chart öffnen

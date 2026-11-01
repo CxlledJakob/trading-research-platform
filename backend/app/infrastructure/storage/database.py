@@ -12,6 +12,7 @@ from app.infrastructure.storage.schema import (
     EXPERIMENT_SQL,
     LIBRARY_SQL,
     MANUAL_SQL,
+    MARKS_SQL,
     MINUTE_SQL,
     MONTE_SQL,
     OPTIMIZER_SQL,
@@ -73,6 +74,7 @@ _BLOCKS = (
     (14, UNIVERSE_SQL),
     (15, MINUTE_SQL),
     (16, TAXONOMY_SQL),
+    (17, MARKS_SQL),
 )
 
 

@@ -190,3 +190,65 @@ def test_taxonomy_edit_replaces_clears_and_stays_after_reopen(tmp_path) -> None:
     assert stored is not None
     assert stored.exchange == "Tradegate"
     assert stored.sector is None
+
+
+def test_labels_and_collections_stick_to_an_asset(tmp_path) -> None:
+    storage = _seeded(tmp_path)
+    app = create_app(storage)
+
+    with TestClient(app) as client:
+        label = client.post(
+            "/watch-labels", json={"name": " Welle 2 ", "color": "pink"}
+        )
+        duplicate = client.post(
+            "/watch-labels", json={"name": "welle 2", "color": "blue"}
+        )
+        blank = client.post("/watch-labels", json={"name": "  ", "color": "blue"})
+        red = client.post("/watch-labels", json={"name": "Rot", "color": "red"})
+        collection = client.post("/collections", json={"name": "Kern"})
+        other = client.post("/collections", json={"name": "Beobachten"})
+        label_id = label.json()["label_id"]
+        collection_id = collection.json()["collection_id"]
+        assigned = client.put(
+            "/assets/asset-sie/labels", json={"label_ids": [label_id, label_id]}
+        )
+        joined = client.put(
+            "/assets/asset-sie/collections",
+            json={"collection_ids": [collection_id, other.json()["collection_id"]]},
+        )
+        unknown = client.put(
+            "/assets/asset-sie/labels", json={"label_ids": ["missing-label"]}
+        )
+        extra = client.post(
+            "/watch-labels", json={"name": "AI", "color": "blue", "icon": "x"}
+        )
+        board = client.get("/watchlist").json()
+    reopened = open_storage(tmp_path)
+    kept = reopened.marks.labels()
+    reopened.close()
+
+    assert label.status_code == 200
+    assert label.json()["name"] == "Welle 2"
+    assert label.json()["color"] == "pink"
+    assert duplicate.status_code == 422
+    assert blank.status_code == 422
+    assert red.status_code == 422
+    assert collection.status_code == 200
+    assert assigned.status_code == 200
+    assert assigned.json()["label_ids"] == [label_id]
+    assert joined.status_code == 200
+    assert joined.json()["collection_ids"] == [
+        collection_id,
+        other.json()["collection_id"],
+    ]
+    assert unknown.status_code == 422
+    assert extra.status_code == 422
+    row = board["items"][0]
+    assert row["label_ids"] == [label_id]
+    assert set(row["collection_ids"]) == {
+        collection_id,
+        other.json()["collection_id"],
+    }
+    assert board["labels"][0]["name"] == "Welle 2"
+    assert [item["name"] for item in board["collections"]] == ["Kern", "Beobachten"]
+    assert kept[0].name == "Welle 2"

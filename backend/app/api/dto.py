@@ -56,6 +56,7 @@ from app.domain.portfolio.manual import BookTrade
 from app.domain.quantity import Quantity
 from app.domain.research.grid import MAX_CANDIDATES, Range
 from app.domain.watchlist.insights import Spark
+from app.domain.watchlist.marks import Collection, UserLabel
 from app.infrastructure.storage.updates import SeriesUpdate
 
 
@@ -918,11 +919,67 @@ class WatchlistItemResponse(BaseModel):
     performance: dict[str, str | None]
     labels: list[str]
     spark: SparkResponse | None
+    label_ids: list[str]
+    collection_ids: list[str]
+
+
+class UserLabelResponse(BaseModel):
+    label_id: str
+    name: str
+    color: str
+
+
+class CollectionResponse(BaseModel):
+    collection_id: str
+    name: str
 
 
 class WatchlistResponse(BaseModel):
     range: str
     items: list[WatchlistItemResponse]
+    labels: list[UserLabelResponse]
+    collections: list[CollectionResponse]
+
+
+class LabelWriteRequest(BaseModel):
+    """A user label. The name is trimmed and must be unique ignoring case."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str
+    color: str
+
+
+class CollectionWriteRequest(BaseModel):
+    """A collection name. It is trimmed and must be unique ignoring case."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str
+
+
+class LabelMembershipRequest(BaseModel):
+    """The full set of labels for one asset. Missing ids are removed."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    label_ids: list[str]
+
+
+class CollectionMembershipRequest(BaseModel):
+    """The full set of collections for one asset. Missing ids are removed."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    collection_ids: list[str]
+
+
+class LabelMembershipResponse(BaseModel):
+    label_ids: list[str]
+
+
+class CollectionMembershipResponse(BaseModel):
+    collection_ids: list[str]
 
 
 class TaxonomyRequest(BaseModel):
@@ -1126,11 +1183,16 @@ class RunDetailResponse(BaseModel):
 
 
 def watchlist_response(
-    spark_range: str, entries: tuple[WatchlistEntry, ...]
+    spark_range: str,
+    entries: tuple[WatchlistEntry, ...],
+    labels: tuple[UserLabel, ...],
+    collections: tuple[Collection, ...],
 ) -> WatchlistResponse:
     return WatchlistResponse(
         range=spark_range,
         items=[_watchlist_item(entry) for entry in entries],
+        labels=[_user_label(label) for label in labels],
+        collections=[_collection(collection) for collection in collections],
     )
 
 
@@ -1167,6 +1229,28 @@ def _watchlist_item(entry: WatchlistEntry) -> WatchlistItemResponse:
         },
         labels=[label.value for label in insights.labels],
         spark=None if entry.spark is None else _spark(entry.spark),
+        label_ids=list(entry.label_ids),
+        collection_ids=list(entry.collection_ids),
+    )
+
+
+def user_label_response(label: UserLabel) -> UserLabelResponse:
+    return _user_label(label)
+
+
+def collection_response(collection: Collection) -> CollectionResponse:
+    return _collection(collection)
+
+
+def _user_label(label: UserLabel) -> UserLabelResponse:
+    return UserLabelResponse(
+        label_id=label.label_id, name=label.name, color=label.color.value
+    )
+
+
+def _collection(collection: Collection) -> CollectionResponse:
+    return CollectionResponse(
+        collection_id=collection.collection_id, name=collection.name
     )
 
 

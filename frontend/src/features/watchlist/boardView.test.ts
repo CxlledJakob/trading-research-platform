@@ -43,6 +43,8 @@ function row(symbol: string, extra: Partial<WatchlistRow> = {}): WatchlistRow {
     performance: { "1w": null, "1m": null, "3m": null, ytd: null, "1y": null },
     labels: [],
     spark: null,
+    label_ids: [],
+    collection_ids: [],
     ...extra,
   };
 }
@@ -125,6 +127,8 @@ it("reads stored preferences and falls back on broken values", () => {
   expect(stored.grouping).toBe("sector");
   expect(stored.fields).toEqual({ spark: false, performance: true, technik: true, labels: true });
   expect(parsePrefs(JSON.stringify({ range: "3y", shown: ["1m"] })).range).toBe("1m");
+  expect(parsePrefs(JSON.stringify({ collection: "col-1" })).collection).toBe("col-1");
+  expect(parsePrefs(JSON.stringify({ collection: "" })).collection).toBeNull();
 });
 
 it("keeps at least one range and moves off a hidden one", () => {

@@ -1,6 +1,6 @@
 """SQLite schema for asset master data, provider mappings, and update state."""
 
-SCHEMA_VERSION = 16
+SCHEMA_VERSION = 17
 
 SCHEMA_SQL = """
 CREATE TABLE assets (
@@ -309,6 +309,39 @@ ALTER TABLE assets ADD COLUMN deep_intraday_enabled INTEGER NOT NULL DEFAULT 0
 TAXONOMY_SQL = """
 ALTER TABLE assets ADD COLUMN taxonomy_seeded INTEGER NOT NULL DEFAULT 0
     CHECK (taxonomy_seeded IN (0, 1));
+"""
+
+MARKS_SQL = """
+CREATE TABLE watch_labels (
+    label_id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    color TEXT NOT NULL CHECK (
+        color IN ('blue', 'pink', 'yellow', 'violet', 'grey')
+    ),
+    position INTEGER NOT NULL CHECK (position >= 0)
+);
+
+CREATE TABLE watch_label_assets (
+    label_id TEXT NOT NULL REFERENCES watch_labels(label_id) ON DELETE CASCADE,
+    asset_id TEXT NOT NULL REFERENCES assets(asset_id) ON DELETE CASCADE,
+    PRIMARY KEY (label_id, asset_id)
+);
+
+CREATE TABLE watch_collections (
+    collection_id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    position INTEGER NOT NULL CHECK (position >= 0)
+);
+
+CREATE TABLE watch_collection_assets (
+    collection_id TEXT NOT NULL
+        REFERENCES watch_collections(collection_id) ON DELETE CASCADE,
+    asset_id TEXT NOT NULL REFERENCES assets(asset_id) ON DELETE CASCADE,
+    PRIMARY KEY (collection_id, asset_id)
+);
+
+CREATE UNIQUE INDEX watch_labels_name ON watch_labels(name COLLATE NOCASE);
+CREATE UNIQUE INDEX watch_collections_name ON watch_collections(name COLLATE NOCASE);
 """
 
 ALERTS_SQL = """

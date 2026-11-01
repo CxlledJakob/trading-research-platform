@@ -633,3 +633,163 @@
 .focus-actions a {
   text-decoration: none;
 }
+
+/* Sammlungen und eigene Labels */
+
+.watch-collection {
+  position: relative;
+}
+
+.watch-collection-button {
+  max-width: 180px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text);
+  cursor: pointer;
+  font-weight: 600;
+  padding: 6px 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.watch-collection-button[aria-expanded="true"] {
+  border-color: var(--primary);
+  color: var(--primary-strong);
+}
+
+.watch-pop-start {
+  left: 0;
+  right: auto;
+  width: 280px;
+}
+
+.watch-pop-start > button {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  padding: 6px 2px;
+  text-align: left;
+}
+
+.watch-pop-start > button.on {
+  color: var(--primary-strong);
+  font-weight: 700;
+}
+
+.watch-pop-start > button span {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.collection-edit {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.collection-edit .ui-input {
+  flex: 1 1 100%;
+}
+
+.user-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--mark) 16%, transparent);
+  color: var(--text);
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 1px 8px 1px 6px;
+  white-space: nowrap;
+}
+
+.user-chip::before,
+.mark-dot,
+.heat-dots i,
+.mark-swatch {
+  background: var(--mark);
+}
+
+.user-chip::before,
+.mark-dot,
+.heat-dots i {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  content: "";
+}
+
+.mark-dot,
+.heat-dots i {
+  display: inline-block;
+}
+
+.user-chip button {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 0.9rem;
+  line-height: 1;
+  padding: 0;
+}
+
+.color-blue { --mark: #0583c6; }
+.color-pink { --mark: #d83995; }
+.color-yellow { --mark: #c8960a; }
+.color-violet { --mark: #7a4ebf; }
+.color-grey { --mark: #6b7280; }
+
+.mark-create,
+.mark-assign,
+.mark-delete,
+.mark-collections {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.mark-create .ui-input {
+  flex: 1 1 140px;
+}
+
+.mark-colors {
+  display: flex;
+  gap: 4px;
+}
+
+.mark-swatch {
+  width: 18px;
+  height: 18px;
+  border: 2px solid transparent;
+  border-radius: 50%;
+  cursor: pointer;
+  padding: 0;
+}
+
+.mark-swatch.on {
+  border-color: var(--text);
+}
+
+.mark-collections label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.heat-dots {
+  display: flex;
+  gap: 4px;
+  margin-top: 4px;
+}

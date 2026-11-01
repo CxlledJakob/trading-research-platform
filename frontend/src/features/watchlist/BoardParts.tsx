@@ -1,6 +1,6 @@
 import { useId, type KeyboardEvent } from "react";
 
-import type { WatchlistRow } from "../../services/watchlist";
+import type { UserLabel, WatchlistRow } from "../../services/watchlist";
 import {
   autoLabel,
   averageChange,
@@ -10,6 +10,7 @@ import {
   ratioOf,
   rangeInfo,
   sparkGeometry,
+  userLabels,
   type BoardPrefs,
   type RowGroup,
 } from "./boardView";
@@ -69,6 +70,10 @@ export function Sparkline({ closes, width, height, color, fill = 0.28, stroke = 
   );
 }
 
+export function UserChip({ label }: { label: UserLabel }) {
+  return <span className={`user-chip color-${label.color}`}>{label.name}</span>;
+}
+
 export function LabelChip({ code }: { code: string }) {
   const label = autoLabel(code);
   return <span className={`watch-chip tone-${label.tone}`}>{label.text}</span>;
@@ -124,8 +129,9 @@ function pickHandlers({ row, on, onPick }: PickProps) {
   } as const;
 }
 
-export function WatchTile(props: PickProps & { prefs: BoardPrefs }) {
-  const { row, on, prefs } = props;
+export function WatchTile(props: PickProps & { prefs: BoardPrefs; labels: readonly UserLabel[] }) {
+  const { row, on, prefs, labels } = props;
+  const own = userLabels(row, labels);
   const change = row.spark?.change ?? null;
   const distance = ratioOf(row.distance_sma_200);
   return (
@@ -172,6 +178,9 @@ export function WatchTile(props: PickProps & { prefs: BoardPrefs }) {
       ) : null}
       {prefs.fields.labels ? (
         <div className="tile-labels">
+          {own.map((label) => (
+            <UserChip key={label.label_id} label={label} />
+          ))}
           {row.labels.slice(0, 3).map((code) => (
             <LabelChip key={code} code={code} />
           ))}
@@ -181,14 +190,22 @@ export function WatchTile(props: PickProps & { prefs: BoardPrefs }) {
   );
 }
 
-export function HeatTile(props: PickProps) {
-  const { row, on } = props;
+export function HeatTile(props: PickProps & { labels: readonly UserLabel[] }) {
+  const { row, on, labels } = props;
   const change = row.spark?.change ?? null;
+  const own = userLabels(row, labels);
   return (
     <div className={`heat-tile${on ? " on" : ""}`} style={heatStyle(change, 0.15)} {...pickHandlers(props)}>
       <div>
         <div className="heat-symbol">{row.symbol}</div>
         <div className="heat-pct">{formatPercent(change)}</div>
+        {own.length === 0 ? null : (
+          <div className="heat-dots">
+            {own.map((label) => (
+              <i key={label.label_id} className={`color-${label.color}`} title={label.name} />
+            ))}
+          </div>
+        )}
       </div>
       <Sparkline
         closes={row.spark?.closes ?? []}

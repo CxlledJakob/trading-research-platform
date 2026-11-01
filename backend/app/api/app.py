@@ -33,6 +33,10 @@ from app.api.dto import (
     BuilderCheckRequest,
     BuilderCheckResponse,
     CloneRequest,
+    CollectionMembershipRequest,
+    CollectionMembershipResponse,
+    CollectionResponse,
+    CollectionWriteRequest,
     CostProfileResponse,
     DashboardResponse,
     ExperimentBody,
@@ -42,6 +46,9 @@ from app.api.dto import (
     GridRequest,
     HealthResponse,
     JobResponse,
+    LabelMembershipRequest,
+    LabelMembershipResponse,
+    LabelWriteRequest,
     LibraryResponse,
     LibraryStrategyResponse,
     MinuteImportRequest,
@@ -59,6 +66,7 @@ from app.api.dto import (
     TaxonomyRequest,
     TradeRequest,
     UpdateReportResponse,
+    UserLabelResponse,
     WatchlistResponse,
     account_response,
     alert_event_response,
@@ -68,6 +76,7 @@ from app.api.dto import (
     asset_response,
     bars_response,
     builder_check_response,
+    collection_response,
     cost_response,
     dashboard_response,
     experiment_response,
@@ -84,6 +93,7 @@ from app.api.dto import (
     settings_response,
     strategy_response,
     update_report_response,
+    user_label_response,
     watchlist_response,
 )
 from app.application import builder
@@ -131,7 +141,7 @@ def create_app(storage: Storage, optimizer_workers: int | None = None) -> FastAP
     app.add_middleware(
         CORSMiddleware,
         allow_origins=list(_LOCAL_ORIGINS),
-        allow_methods=["GET", "POST", "PUT"],
+        allow_methods=["GET", "POST", "PUT", "DELETE"],
         allow_headers=["*"],
     )
 
@@ -165,7 +175,12 @@ def _router() -> APIRouter:
         spark_range: str = Query(default="1m", alias="range"),
         research: Research = Depends(_research),
     ) -> WatchlistResponse:
-        return watchlist_response(spark_range, research.watchlist_board(spark_range))
+        return watchlist_response(
+            spark_range,
+            research.watchlist_board(spark_range),
+            research.labels(),
+            research.collections(),
+        )
 
     @router.put("/assets/{asset_id}/taxonomy", response_model=AssetResponse)
     def put_taxonomy(
@@ -174,6 +189,69 @@ def _router() -> APIRouter:
         research: Research = Depends(_research),
     ) -> AssetResponse:
         return asset_response(research.update_taxonomy(asset_id, body.to_input()))
+
+    @router.post("/watch-labels", response_model=UserLabelResponse)
+    def post_label(
+        body: LabelWriteRequest, research: Research = Depends(_research)
+    ) -> UserLabelResponse:
+        return user_label_response(research.create_label(body.name, body.color))
+
+    @router.put("/watch-labels/{label_id}", response_model=UserLabelResponse)
+    def put_label(
+        label_id: str, body: LabelWriteRequest, research: Research = Depends(_research)
+    ) -> UserLabelResponse:
+        return user_label_response(
+            research.update_label(label_id, body.name, body.color)
+        )
+
+    @router.delete("/watch-labels/{label_id}", response_model=UserLabelResponse)
+    def remove_label(
+        label_id: str, research: Research = Depends(_research)
+    ) -> UserLabelResponse:
+        return user_label_response(research.delete_label(label_id))
+
+    @router.put("/assets/{asset_id}/labels", response_model=LabelMembershipResponse)
+    def put_labels(
+        asset_id: str,
+        body: LabelMembershipRequest,
+        research: Research = Depends(_research),
+    ) -> LabelMembershipResponse:
+        return LabelMembershipResponse(
+            label_ids=list(research.set_labels(asset_id, body.label_ids))
+        )
+
+    @router.post("/collections", response_model=CollectionResponse)
+    def post_collection(
+        body: CollectionWriteRequest, research: Research = Depends(_research)
+    ) -> CollectionResponse:
+        return collection_response(research.create_collection(body.name))
+
+    @router.put("/collections/{collection_id}", response_model=CollectionResponse)
+    def put_collection(
+        collection_id: str,
+        body: CollectionWriteRequest,
+        research: Research = Depends(_research),
+    ) -> CollectionResponse:
+        return collection_response(research.update_collection(collection_id, body.name))
+
+    @router.delete("/collections/{collection_id}", response_model=CollectionResponse)
+    def remove_collection(
+        collection_id: str, research: Research = Depends(_research)
+    ) -> CollectionResponse:
+        return collection_response(research.delete_collection(collection_id))
+
+    @router.put(
+        "/assets/{asset_id}/collections",
+        response_model=CollectionMembershipResponse,
+    )
+    def put_collections(
+        asset_id: str,
+        body: CollectionMembershipRequest,
+        research: Research = Depends(_research),
+    ) -> CollectionMembershipResponse:
+        return CollectionMembershipResponse(
+            collection_ids=list(research.set_collections(asset_id, body.collection_ids))
+        )
 
     @router.get("/assets", response_model=list[AssetResponse])
     def list_assets(

@@ -7,7 +7,7 @@ in SQLite and written to the three CSV files.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from pathlib import Path
@@ -78,6 +78,13 @@ from app.domain.watchlist.insights import (
     watchlist_insights,
 )
 from app.domain.watchlist.insights import spark as spark_line
+from app.domain.watchlist.marks import (
+    Collection,
+    LabelColor,
+    UserLabel,
+    mark_name,
+    new_mark_id,
+)
 from app.infrastructure.storage.errors import StorageError
 from app.infrastructure.storage.runs import RunSummary, StoredRun
 from app.infrastructure.storage.store import Storage
@@ -105,6 +112,8 @@ class WatchlistEntry:
     item: WatchlistItem
     insights: Insights
     spark: Spark | None
+    label_ids: tuple[str, ...] = ()
+    collection_ids: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -180,6 +189,7 @@ class Research:
         path = cache_path(self._storage.root)
         cache = load_cache(path)
         changed = False
+        marks = self._storage.marks.membership()
         entries = []
         for asset in self._storage.assets.list_assets():
             item, insights, dirty = self._daily_entry(asset, cache)
@@ -189,7 +199,10 @@ class Research:
                 intraday, dirty = self._intraday_spark(asset, cache)
                 changed = changed or dirty
                 spark = intraday or spark
-            entries.append(WatchlistEntry(asset, item, insights, spark))
+            label_ids, collection_ids = marks.get(asset.asset_id.value, ((), ()))
+            entries.append(
+                WatchlistEntry(asset, item, insights, spark, label_ids, collection_ids)
+            )
         if changed:
             save_cache(path, cache)
         return tuple(entries)
@@ -213,6 +226,125 @@ class Research:
         self._storage.assets.update(updated)
         self._storage.assets.mark_taxonomy_seeded(updated.asset_id)
         return self._view(updated)
+
+    def labels(self) -> tuple[UserLabel, ...]:
+        return self._storage.marks.labels()
+
+    def collections(self) -> tuple[Collection, ...]:
+        return self._storage.marks.collections()
+
+    def create_label(self, name: str, color: str) -> UserLabel:
+        """Add a label. The name is unique ignoring case."""
+        label = UserLabel(
+            label_id=new_mark_id(),
+            name=self._mark_name(name),
+            color=self._color(color),
+        )
+        if self._storage.marks.label_name_taken(label.name):
+            raise InvalidRequest("a label with this name already exists")
+        self._store_mark(lambda: self._storage.marks.insert_label(label))
+        return label
+
+    def update_label(self, label_id: str, name: str, color: str) -> UserLabel:
+        parsed_name = self._mark_name(name)
+        parsed_color = self._color(color)
+        if self._storage.marks.label_name_taken(parsed_name, label_id):
+            raise InvalidRequest("a label with this name already exists")
+        stored = self._store_mark(
+            lambda: self._storage.marks.rename_label(
+                label_id, parsed_name, parsed_color
+            )
+        )
+        if not stored:
+            raise NotFound("label does not exist")
+        return UserLabel(label_id, parsed_name, parsed_color)
+
+    def delete_label(self, label_id: str) -> UserLabel:
+        found = next(
+            (label for label in self.labels() if label.label_id == label_id), None
+        )
+        if found is None or not self._storage.marks.delete_label(label_id):
+            raise NotFound("label does not exist")
+        return found
+
+    def create_collection(self, name: str) -> Collection:
+        """Add a collection. The name is unique ignoring case."""
+        collection = Collection(collection_id=new_mark_id(), name=self._mark_name(name))
+        if self._storage.marks.collection_name_taken(collection.name):
+            raise InvalidRequest("a collection with this name already exists")
+        self._store_mark(lambda: self._storage.marks.insert_collection(collection))
+        return collection
+
+    def update_collection(self, collection_id: str, name: str) -> Collection:
+        parsed_name = self._mark_name(name)
+        if self._storage.marks.collection_name_taken(parsed_name, collection_id):
+            raise InvalidRequest("a collection with this name already exists")
+        stored = self._store_mark(
+            lambda: self._storage.marks.rename_collection(collection_id, parsed_name)
+        )
+        if not stored:
+            raise NotFound("collection does not exist")
+        return Collection(collection_id, parsed_name)
+
+    def delete_collection(self, collection_id: str) -> Collection:
+        found = next(
+            (
+                collection
+                for collection in self.collections()
+                if collection.collection_id == collection_id
+            ),
+            None,
+        )
+        if found is None or not self._storage.marks.delete_collection(collection_id):
+            raise NotFound("collection does not exist")
+        return found
+
+    def set_labels(self, asset_id: str, label_ids: list[str]) -> tuple[str, ...]:
+        """Replace the labels of one asset. Order follows the catalog."""
+        asset = self._asset(asset_id)
+        chosen = self._known_ids(
+            label_ids, tuple(label.label_id for label in self.labels()), "unknown label"
+        )
+        self._storage.marks.set_labels(asset.asset_id.value, chosen)
+        return chosen
+
+    def set_collections(
+        self, asset_id: str, collection_ids: list[str]
+    ) -> tuple[str, ...]:
+        """Replace the collections of one asset. Order follows the catalog."""
+        asset = self._asset(asset_id)
+        chosen = self._known_ids(
+            collection_ids,
+            tuple(collection.collection_id for collection in self.collections()),
+            "unknown collection",
+        )
+        self._storage.marks.set_collections(asset.asset_id.value, chosen)
+        return chosen
+
+    def _mark_name(self, name: str) -> str:
+        try:
+            return mark_name(name)
+        except ValueError as exc:
+            raise InvalidRequest(str(exc)) from exc
+
+    def _color(self, color: str) -> LabelColor:
+        try:
+            return LabelColor.parse(color)
+        except ValueError as exc:
+            raise InvalidRequest(str(exc)) from exc
+
+    def _store_mark(self, write: Callable[[], bool | None]) -> bool | None:
+        try:
+            return write()
+        except StorageError as exc:
+            raise InvalidRequest("a mark with this name already exists") from exc
+
+    def _known_ids(
+        self, requested: list[str], catalog: tuple[str, ...], missing: str
+    ) -> tuple[str, ...]:
+        if any(mark_id not in catalog for mark_id in requested):
+            raise InvalidRequest(missing)
+        return tuple(mark_id for mark_id in catalog if mark_id in requested)
 
     def _daily_entry(
         self, asset: Asset, cache: dict[str, dict[str, object]]

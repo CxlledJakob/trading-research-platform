@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react";
 
-import type { PerformanceKey, SparkRange, WatchlistRow } from "../../services/watchlist";
+import type { PerformanceKey, SparkRange, UserLabel, WatchlistRow } from "../../services/watchlist";
 
 const DASH = "—";
 
@@ -229,11 +229,30 @@ export function sparkGeometry(
   };
 }
 
+export function collectionCounts(rows: readonly WatchlistRow[]): Record<string, number> {
+  const counts: Record<string, number> = { all: rows.length };
+  for (const row of rows) {
+    for (const id of row.collection_ids) {
+      counts[id] = (counts[id] ?? 0) + 1;
+    }
+  }
+  return counts;
+}
+
+export function userLabels(row: WatchlistRow, catalog: readonly UserLabel[]): UserLabel[] {
+  const byId = new Map(catalog.map((label) => [label.label_id, label]));
+  return row.label_ids.flatMap((id) => {
+    const label = byId.get(id);
+    return label === undefined ? [] : [label];
+  });
+}
+
 export type BoardPrefs = {
   range: SparkRange;
   shown: SparkRange[];
   grouping: Grouping;
   fields: Record<TileField, boolean>;
+  collection: string | null;
 };
 
 export const DEFAULT_PREFS: BoardPrefs = {
@@ -241,6 +260,7 @@ export const DEFAULT_PREFS: BoardPrefs = {
   shown: ["5d", "1m", "3m", "1y", "3y"],
   grouping: "type",
   fields: { spark: true, performance: true, technik: true, labels: true },
+  collection: null,
 };
 
 export function parsePrefs(stored: string | null): BoardPrefs {
@@ -271,7 +291,14 @@ export function parsePrefs(stored: string | null): BoardPrefs {
       fields[field.id] = flag;
     }
   }
-  return { range: visible.includes(range) ? range : visible[0], shown: visible, grouping, fields };
+  const collection = typeof value.collection === "string" && value.collection !== "" ? value.collection : null;
+  return {
+    range: visible.includes(range) ? range : visible[0],
+    shown: visible,
+    grouping,
+    fields,
+    collection,
+  };
 }
 
 export function toggleRange(prefs: BoardPrefs, id: SparkRange, on: boolean): BoardPrefs {

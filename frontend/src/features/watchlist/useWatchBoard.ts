@@ -1,6 +1,12 @@
 import { useEffect, useState } from "react";
 
-import { getWatchlist, type Taxonomy, type WatchlistRow } from "../../services/watchlist";
+import {
+  getWatchlist,
+  type Collection,
+  type Taxonomy,
+  type UserLabel,
+  type WatchlistRow,
+} from "../../services/watchlist";
 import { matchesSearch, parsePrefs, type BoardPrefs } from "./boardView";
 
 const STORAGE_KEY = "trp.watchlist";
@@ -10,6 +16,8 @@ export type WatchBoard = {
   setPrefs: (next: BoardPrefs) => void;
   rows: WatchlistRow[];
   visible: WatchlistRow[];
+  labels: UserLabel[];
+  collections: Collection[];
   loading: boolean;
   message: string;
   query: string;
@@ -18,11 +26,19 @@ export type WatchBoard = {
   toggleFocus: (assetId: string) => void;
   closeFocus: () => void;
   saveTaxonomy: (assetId: string, taxonomy: Taxonomy) => void;
+  saveLabel: (label: UserLabel) => void;
+  dropLabel: (labelId: string) => void;
+  saveLabelMembership: (assetId: string, labelIds: readonly string[]) => void;
+  saveCollection: (collection: Collection) => void;
+  dropCollection: (collectionId: string) => void;
+  saveCollectionMembership: (assetId: string, collectionIds: readonly string[]) => void;
 };
 
 export function useWatchBoard(): WatchBoard {
   const [prefs, setPrefsState] = useState<BoardPrefs>(() => parsePrefs(readStored()));
   const [rows, setRows] = useState<WatchlistRow[]>([]);
+  const [labels, setLabels] = useState<UserLabel[]>([]);
+  const [collections, setCollections] = useState<Collection[]>([]);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [query, setQuery] = useState("");
@@ -33,9 +49,18 @@ export function useWatchBoard(): WatchBoard {
     setLoading(true);
     getWatchlist(prefs.range)
       .then((loaded) => {
-        if (active) {
-          setRows(loaded);
-          setFailed(false);
+        if (!active) {
+          return;
+        }
+        setRows(loaded.items);
+        setLabels(loaded.labels);
+        setCollections(loaded.collections);
+        setFailed(false);
+        if (
+          prefs.collection !== null &&
+          !loaded.collections.some((item) => item.collection_id === prefs.collection)
+        ) {
+          setPrefs({ ...prefs, collection: null });
         }
       })
       .catch(() => {
@@ -78,22 +103,85 @@ export function useWatchBoard(): WatchBoard {
     );
   }
 
-  const visible = rows.filter((row) => matchesSearch(row, query));
+  function saveLabel(label: UserLabel) {
+    setLabels((current) =>
+      current.some((item) => item.label_id === label.label_id)
+        ? current.map((item) => (item.label_id === label.label_id ? label : item))
+        : [...current, label],
+    );
+  }
+
+  function dropLabel(labelId: string) {
+    setLabels((current) => current.filter((item) => item.label_id !== labelId));
+    setRows((current) =>
+      current.map((row) => ({
+        ...row,
+        label_ids: row.label_ids.filter((id) => id !== labelId),
+      })),
+    );
+  }
+
+  function saveLabelMembership(assetId: string, labelIds: readonly string[]) {
+    setRows((current) =>
+      current.map((row) => (row.asset_id === assetId ? { ...row, label_ids: [...labelIds] } : row)),
+    );
+  }
+
+  function saveCollection(collection: Collection) {
+    setCollections((current) =>
+      current.some((item) => item.collection_id === collection.collection_id)
+        ? current.map((item) =>
+            item.collection_id === collection.collection_id ? collection : item,
+          )
+        : [...current, collection],
+    );
+  }
+
+  function dropCollection(collectionId: string) {
+    setCollections((current) => current.filter((item) => item.collection_id !== collectionId));
+    setRows((current) =>
+      current.map((row) => ({
+        ...row,
+        collection_ids: row.collection_ids.filter((id) => id !== collectionId),
+      })),
+    );
+    if (prefs.collection === collectionId) {
+      setPrefs({ ...prefs, collection: null });
+    }
+  }
+
+  function saveCollectionMembership(assetId: string, collectionIds: readonly string[]) {
+    setRows((current) =>
+      current.map((row) =>
+        row.asset_id === assetId ? { ...row, collection_ids: [...collectionIds] } : row,
+      ),
+    );
+  }
+
+  const inCollection =
+    prefs.collection === null
+      ? rows
+      : rows.filter((row) => row.collection_ids.includes(prefs.collection ?? ""));
+  const visible = inCollection.filter((row) => matchesSearch(row, query));
   const message = failed
     ? "Die API antwortet nicht."
     : loading && rows.length === 0
       ? "Watchlist wird geladen."
       : rows.length === 0
         ? "Keine Assets gespeichert."
-        : visible.length === 0
-          ? `Keine Treffer für „${query.trim()}“.`
-          : "";
+        : inCollection.length === 0
+          ? "Diese Sammlung ist leer."
+          : visible.length === 0
+            ? `Keine Treffer für „${query.trim()}“.`
+            : "";
 
   return {
     prefs,
     setPrefs,
     rows,
     visible,
+    labels,
+    collections,
     loading,
     message,
     query,
@@ -102,6 +190,12 @@ export function useWatchBoard(): WatchBoard {
     toggleFocus: (assetId) => setFocus((current) => (current === assetId ? null : assetId)),
     closeFocus: () => setFocus(null),
     saveTaxonomy,
+    saveLabel,
+    dropLabel,
+    saveLabelMembership,
+    saveCollection,
+    dropCollection,
+    saveCollectionMembership,
   };
 }
 

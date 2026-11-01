@@ -1,6 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 
 import {
+  deleteCollection,
+  postCollection,
+  putCollection,
+  type Collection,
+} from "../../services/watchlist";
+import {
   applyPreset,
   GROUPINGS,
   presetOf,
@@ -10,6 +16,7 @@ import {
   type BoardPrefs,
   type Grouping,
 } from "./boardView";
+import { markFailure } from "./MarksPanel";
 
 type WatchToolbarProps = {
   prefs: BoardPrefs;
@@ -17,9 +24,23 @@ type WatchToolbarProps = {
   query: string;
   onQuery: (next: string) => void;
   showFields: boolean;
+  collections: readonly Collection[];
+  counts: Readonly<Record<string, number>>;
+  onCollection: (collection: Collection) => void;
+  onDropCollection: (collectionId: string) => void;
 };
 
-export function WatchToolbar({ prefs, onPrefs, query, onQuery, showFields }: WatchToolbarProps) {
+export function WatchToolbar({
+  prefs,
+  onPrefs,
+  query,
+  onQuery,
+  showFields,
+  collections,
+  counts,
+  onCollection,
+  onDropCollection,
+}: WatchToolbarProps) {
   const preset = presetOf(prefs.range);
   return (
     <div className="ui-card watch-toolbar">
@@ -33,6 +54,14 @@ export function WatchToolbar({ prefs, onPrefs, query, onQuery, showFields }: Wat
           onChange={(event) => onQuery(event.target.value)}
         />
       </label>
+      <CollectionMenu
+        prefs={prefs}
+        onPrefs={onPrefs}
+        collections={collections}
+        counts={counts}
+        onCollection={onCollection}
+        onDropCollection={onDropCollection}
+      />
       <label className="watch-field">
         Gruppieren
         <select
@@ -161,6 +190,170 @@ function GearMenu({
               ))}
             </>
           ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function CollectionMenu({
+  prefs,
+  onPrefs,
+  collections,
+  counts,
+  onCollection,
+  onDropCollection,
+}: {
+  prefs: BoardPrefs;
+  onPrefs: (next: BoardPrefs) => void;
+  collections: readonly Collection[];
+  counts: Readonly<Record<string, number>>;
+  onCollection: (collection: Collection) => void;
+  onDropCollection: (collectionId: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState("");
+  const [rename, setRename] = useState("");
+  const [confirm, setConfirm] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const box = useRef<HTMLDivElement>(null);
+  const current = collections.find((item) => item.collection_id === prefs.collection) ?? null;
+
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+    function onPointer(event: PointerEvent) {
+      if (box.current && !box.current.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    }
+    document.addEventListener("pointerdown", onPointer);
+    return () => document.removeEventListener("pointerdown", onPointer);
+  }, [open]);
+
+  useEffect(() => {
+    setRename(current?.name ?? "");
+    setConfirm(false);
+  }, [current?.collection_id, current?.name]);
+
+  async function create() {
+    setBusy(true);
+    setError("");
+    try {
+      const created = await postCollection(name);
+      onCollection(created);
+      onPrefs({ ...prefs, collection: created.collection_id });
+      setName("");
+    } catch (caught) {
+      setError(markFailure(caught, "Diesen Namen gibt es schon."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveName() {
+    if (current === null) {
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      onCollection(await putCollection(current.collection_id, rename));
+    } catch (caught) {
+      setError(markFailure(caught, "Diesen Namen gibt es schon."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function remove() {
+    if (current === null) {
+      return;
+    }
+    if (!confirm) {
+      setConfirm(true);
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      await deleteCollection(current.collection_id);
+      onDropCollection(current.collection_id);
+      setConfirm(false);
+    } catch (caught) {
+      setError(markFailure(caught, "Diesen Namen gibt es schon."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="watch-collection" ref={box}>
+      <button
+        type="button"
+        className="watch-collection-button"
+        aria-expanded={open}
+        onClick={() => setOpen((value) => !value)}
+      >
+        {current?.name ?? "Alle Titel"}
+      </button>
+      {open ? (
+        <div className="ui-card ui-panel-solid watch-pop watch-pop-start">
+          <button
+            type="button"
+            className={current === null ? "on" : ""}
+            aria-pressed={current === null}
+            onClick={() => onPrefs({ ...prefs, collection: null })}
+          >
+            Alle Titel
+            <span>{counts.all ?? 0}</span>
+          </button>
+          {collections.map((collection) => (
+            <button
+              key={collection.collection_id}
+              type="button"
+              className={collection.collection_id === prefs.collection ? "on" : ""}
+              aria-pressed={collection.collection_id === prefs.collection}
+              onClick={() => onPrefs({ ...prefs, collection: collection.collection_id })}
+            >
+              {collection.name}
+              <span>{counts[collection.collection_id] ?? 0}</span>
+            </button>
+          ))}
+          {current === null ? null : (
+            <div className="collection-edit">
+              <input
+                className="ui-input"
+                value={rename}
+                aria-label="Sammlung umbenennen"
+                maxLength={40}
+                onChange={(event) => setRename(event.target.value)}
+              />
+              <button type="button" className="ui-btn ui-btn-ghost" disabled={busy || rename.trim() === ""} onClick={saveName}>
+                Umbenennen
+              </button>
+              <button type="button" className="ui-btn ui-btn-ghost" disabled={busy} onClick={remove}>
+                {confirm ? "Endgültig löschen" : "Löschen"}
+              </button>
+            </div>
+          )}
+          <h4>Neue Sammlung</h4>
+          <div className="collection-edit">
+            <input
+              className="ui-input"
+              value={name}
+              placeholder="Name"
+              aria-label="Name der neuen Sammlung"
+              maxLength={40}
+              onChange={(event) => setName(event.target.value)}
+            />
+            <button type="button" className="ui-btn ui-btn-primary" disabled={busy || name.trim() === ""} onClick={create}>
+              Anlegen
+            </button>
+          </div>
+          {error ? <p className="taxonomy-error">{error}</p> : null}
         </div>
       ) : null}
     </div>

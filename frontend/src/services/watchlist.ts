@@ -1,4 +1,4 @@
-import { apiGet, apiPut } from "./client";
+import { apiDelete, apiGet, apiPost, apiPut } from "./client";
 
 export type SparkRange = "5d" | "1m" | "3m" | "6m" | "1y" | "3y";
 
@@ -39,6 +39,27 @@ export type WatchlistRow = {
   performance: Record<PerformanceKey, string | null>;
   labels: string[];
   spark: Spark | null;
+  label_ids: string[];
+  collection_ids: string[];
+};
+
+export type LabelColor = "blue" | "pink" | "yellow" | "violet" | "grey";
+
+export type UserLabel = {
+  label_id: string;
+  name: string;
+  color: LabelColor;
+};
+
+export type Collection = {
+  collection_id: string;
+  name: string;
+};
+
+export type WatchlistBoard = {
+  items: WatchlistRow[];
+  labels: UserLabel[];
+  collections: Collection[];
 };
 
 export type Taxonomy = {
@@ -48,13 +69,44 @@ export type Taxonomy = {
   industry: string | null;
 };
 
-type WatchlistResponse = {
-  range: SparkRange;
-  items: WatchlistRow[];
-};
+export function getWatchlist(range: SparkRange = "1m"): Promise<WatchlistBoard> {
+  return apiGet<WatchlistBoard>(`/watchlist?range=${range}`);
+}
 
-export function getWatchlist(range: SparkRange = "1m"): Promise<WatchlistRow[]> {
-  return apiGet<WatchlistResponse>(`/watchlist?range=${range}`).then((body) => body.items);
+export function postLabel(name: string, color: LabelColor): Promise<UserLabel> {
+  return apiPost<UserLabel>("/watch-labels", { name, color });
+}
+
+export function deleteLabel(labelId: string): Promise<UserLabel> {
+  return apiDelete<UserLabel>(`/watch-labels/${encodeURIComponent(labelId)}`);
+}
+
+export function putLabelMembership(
+  assetId: string,
+  labelIds: readonly string[],
+): Promise<{ label_ids: string[] }> {
+  return apiPut(`/assets/${encodeURIComponent(assetId)}/labels`, { label_ids: labelIds });
+}
+
+export function postCollection(name: string): Promise<Collection> {
+  return apiPost<Collection>("/collections", { name });
+}
+
+export function putCollection(collectionId: string, name: string): Promise<Collection> {
+  return apiPut<Collection>(`/collections/${encodeURIComponent(collectionId)}`, { name });
+}
+
+export function deleteCollection(collectionId: string): Promise<Collection> {
+  return apiDelete<Collection>(`/collections/${encodeURIComponent(collectionId)}`);
+}
+
+export function putCollectionMembership(
+  assetId: string,
+  collectionIds: readonly string[],
+): Promise<{ collection_ids: string[] }> {
+  return apiPut(`/assets/${encodeURIComponent(assetId)}/collections`, {
+    collection_ids: collectionIds,
+  });
 }
 
 export function putTaxonomy(assetId: string, taxonomy: Taxonomy): Promise<Taxonomy> {

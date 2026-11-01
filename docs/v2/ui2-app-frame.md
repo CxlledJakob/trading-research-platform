@@ -52,7 +52,7 @@ Aus `docs/source/01`, `03` und `05`:
 | Navigation entschlacken, kein freier UI-Builder | UI2 (WP30) | umgesetzt |
 | Workspaces | UI2 (WP30) | Workspace ist Research oder FinVault |
 | Asset-Name und Symbol im Chart | WP25 | im Seitenkopf des Charts umgesetzt |
-| Watchlist: Taxonomie (Typ, Börse, Land, Sektor, Branche), eigene Labels, Sammlungen, Gruppierung nach Typ, Filter mit UND/ODER/NICHT, Sparklines mit Zeitrahmen, Tabellen-Fächer oder Karten | WP22 | offen. Vorauswahlen und Filter erscheinen dann im Menü der Watchlist |
+| Watchlist: Taxonomie (Typ, Börse, Land, Sektor, Branche), eigene Labels, Sammlungen, Gruppierung nach Typ, Filter mit UND/ODER/NICHT, Sparklines mit Zeitrahmen, Tabellen-Fächer oder Karten | WP22 | Kacheln, Heatmap, Taxonomie, Sammlungen und eigene Labels umgesetzt. Filter und gespeicherte Ansichten folgen im Menü der Watchlist |
 | Calculated Columns: Titel, Eingaben, Ausdruck, Ausgabetypen | WP23 | offen |
 | Chart: Fadenkreuz, Vollbild, Autoscale, Log- und Prozentskala, Indikatoren, Trades, SL/TP, gespeicherte Layouts, PNG, Daten- und Konfig-Export. Ohne Zeichenwerkzeuge, News und Multi-Chart-Sync | WP25 | offen, kommt nach WP23 und vor FV1 |
 | Backtest-Ansicht, Research Cockpit | WP26, WP29 | in der Research-Reihe |
