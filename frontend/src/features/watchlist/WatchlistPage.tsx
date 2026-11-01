@@ -76,7 +76,7 @@ export function WatchlistPage() {
       />
       {message ? <p className="watchlist-message">{message}</p> : null}
       {rows.length > 0 ? (
-        <div className="watchlist-scroll">
+        <div className="ui-card ui-panel-solid watchlist-scroll">
           <table className="watchlist-table">
             <thead>
               <tr>

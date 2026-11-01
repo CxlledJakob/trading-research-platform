@@ -108,7 +108,7 @@ export function LibraryPanel({
   }
 
   return (
-    <aside className="library-panel">
+    <aside className="ui-card library-panel">
       <h2>Bibliothek</h2>
       <label className="check library-archived">
         <input

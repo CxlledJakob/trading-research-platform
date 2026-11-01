@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useSearchParams } from "react-router-dom";
 
 import { PageHeader } from "../../components/PageHeader";
+import { Kpi, Panel } from "../../design/Panel";
 import { ApiError, apiBase } from "../../services/client";
 import {
   createRun,
@@ -202,205 +203,211 @@ export function BacktestPage() {
         title="Backtest"
         intro="Eine Strategie auf einem Asset durchrechnen und Kennzahlen, Trades und Equity lesen."
       />
-      <form className="backtest-form" onSubmit={(event) => void submit(event)}>
-        <label>
-          Asset
-          <select value={form.assetId} onChange={(event) => update({ assetId: event.target.value })}>
-            {assets.map((asset) => (
-              <option key={asset.asset_id} value={asset.asset_id}>
-                {asset.symbol} · {asset.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <p className="backtest-note">
-          Recherche-Universum. Watchlist und Chart zeigen weiterhin alle Titel.
-        </p>
-        <label>
-          Strategie
-          <select
-            value={form.strategy}
-            onChange={(event) =>
-              update({ strategy: event.target.value as BacktestForm["strategy"] })
-            }
-          >
-            {strategies.map((strategy) => (
-              <option key={strategy.name} value={strategy.name}>
-                {STRATEGIES[strategy.name] ?? strategy.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        {form.strategy === "sma_cross" ? (
-          <label>
-            Periode
-            <input value={form.period} onChange={(event) => update({ period: event.target.value })} />
-          </label>
-        ) : (
-          <>
+      <div className="ui-stack">
+        <Panel title="Lauf einrichten">
+          <form className="ui-form backtest-form" onSubmit={(event) => void submit(event)}>
             <label>
-              Stop
-              <input value={form.stop} onChange={(event) => update({ stop: event.target.value })} />
+              Asset
+              <select value={form.assetId} onChange={(event) => update({ assetId: event.target.value })}>
+                {assets.map((asset) => (
+                  <option key={asset.asset_id} value={asset.asset_id}>
+                    {asset.symbol} · {asset.name}
+                  </option>
+                ))}
+              </select>
             </label>
+            <p className="backtest-note">
+              Recherche-Universum. Watchlist und Chart zeigen weiterhin alle Titel.
+            </p>
             <label>
-              Ziel
-              <input value={form.target} onChange={(event) => update({ target: event.target.value })} />
+              Strategie
+              <select
+                value={form.strategy}
+                onChange={(event) =>
+                  update({ strategy: event.target.value as BacktestForm["strategy"] })
+                }
+              >
+                {strategies.map((strategy) => (
+                  <option key={strategy.name} value={strategy.name}>
+                    {STRATEGIES[strategy.name] ?? strategy.name}
+                  </option>
+                ))}
+              </select>
             </label>
+            {form.strategy === "sma_cross" ? (
+              <label>
+                Periode
+                <input value={form.period} onChange={(event) => update({ period: event.target.value })} />
+              </label>
+            ) : (
+              <>
+                <label>
+                  Stop
+                  <input value={form.stop} onChange={(event) => update({ stop: event.target.value })} />
+                </label>
+                <label>
+                  Ziel
+                  <input value={form.target} onChange={(event) => update({ target: event.target.value })} />
+                </label>
+                <label>
+                  Trail
+                  <input value={form.trail} onChange={(event) => update({ trail: event.target.value })} />
+                </label>
+                <label>
+                  Zielmenge
+                  <input
+                    value={form.targetQuantity}
+                    onChange={(event) => update({ targetQuantity: event.target.value })}
+                  />
+                </label>
+              </>
+            )}
             <label>
-              Trail
-              <input value={form.trail} onChange={(event) => update({ trail: event.target.value })} />
+              Größe
+              <select
+                value={form.sizingMethod}
+                onChange={(event) =>
+                  update({ sizingMethod: event.target.value as BacktestForm["sizingMethod"] })
+                }
+              >
+                {SIZING.map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
             </label>
-            <label>
-              Zielmenge
+            {form.sizingMethod === "fixed_units" ? (
+              <label>
+                Stück
+                <input value={form.units} onChange={(event) => update({ units: event.target.value })} />
+              </label>
+            ) : null}
+            {form.sizingMethod === "fixed_amount" ? (
+              <label>
+                Betrag
+                <input value={form.amount} onChange={(event) => update({ amount: event.target.value })} />
+              </label>
+            ) : null}
+            {form.sizingMethod === "account_percent" || form.sizingMethod === "risk_percent" ? (
+              <label>
+                Prozent
+                <input value={form.percent} onChange={(event) => update({ percent: event.target.value })} />
+              </label>
+            ) : null}
+            {form.sizingMethod === "risk_percent" ? (
+              <label>
+                Risiko-Stop
+                <input
+                  value={form.sizingStop}
+                  onChange={(event) => update({ sizingStop: event.target.value })}
+                />
+              </label>
+            ) : null}
+            <label className="check">
               <input
-                value={form.targetQuantity}
-                onChange={(event) => update({ targetQuantity: event.target.value })}
+                type="checkbox"
+                checked={form.compounding}
+                onChange={(event) => update({ compounding: event.target.checked })}
               />
+              Compounding
             </label>
-          </>
-        )}
-        <label>
-          Größe
-          <select
-            value={form.sizingMethod}
-            onChange={(event) =>
-              update({ sizingMethod: event.target.value as BacktestForm["sizingMethod"] })
-            }
-          >
-            {SIZING.map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </label>
-        {form.sizingMethod === "fixed_units" ? (
-          <label>
-            Stück
-            <input value={form.units} onChange={(event) => update({ units: event.target.value })} />
-          </label>
-        ) : null}
-        {form.sizingMethod === "fixed_amount" ? (
-          <label>
-            Betrag
-            <input value={form.amount} onChange={(event) => update({ amount: event.target.value })} />
-          </label>
-        ) : null}
-        {form.sizingMethod === "account_percent" || form.sizingMethod === "risk_percent" ? (
-          <label>
-            Prozent
-            <input value={form.percent} onChange={(event) => update({ percent: event.target.value })} />
-          </label>
-        ) : null}
-        {form.sizingMethod === "risk_percent" ? (
-          <label>
-            Risiko-Stop
-            <input
-              value={form.sizingStop}
-              onChange={(event) => update({ sizingStop: event.target.value })}
-            />
-          </label>
-        ) : null}
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={form.compounding}
-            onChange={(event) => update({ compounding: event.target.checked })}
-          />
-          Compounding
-        </label>
-        <label>
-          Kosten
-          <select
-            value={form.costMode}
-            onChange={(event) =>
-              update({ costMode: event.target.value as BacktestForm["costMode"] })
-            }
-          >
-            <option value="zero">Keine Kosten</option>
-            {profiles
-              .filter((profile) => profile.name !== "zero")
-              .map((profile) => (
-                <option key={profile.name} value={profile.name}>
-                  {costLabel(profile.name)}
+            <label>
+              Kosten
+              <select
+                value={form.costMode}
+                onChange={(event) =>
+                  update({ costMode: event.target.value as BacktestForm["costMode"] })
+                }
+              >
+                <option value="zero">Keine Kosten</option>
+                {profiles
+                  .filter((profile) => profile.name !== "zero")
+                  .map((profile) => (
+                    <option key={profile.name} value={profile.name}>
+                      {costLabel(profile.name)}
+                    </option>
+                  ))}
+                <option value="explicit">Eigene Kosten</option>
+              </select>
+            </label>
+            {form.costMode === "explicit" ? (
+              <>
+                <MoneyField label="Fix" value={form.fixed} onChange={(fixed) => update({ fixed })} />
+                <MoneyField
+                  label="Prozent"
+                  value={form.costPercent}
+                  onChange={(costPercent) => update({ costPercent })}
+                />
+                <MoneyField
+                  label="Minimum"
+                  value={form.minimum}
+                  onChange={(minimum) => update({ minimum })}
+                />
+                <MoneyField
+                  label="Maximum"
+                  value={form.maximum}
+                  onChange={(maximum) => update({ maximum })}
+                />
+                <MoneyField
+                  label="Frei ab"
+                  value={form.freeThreshold}
+                  onChange={(freeThreshold) => update({ freeThreshold })}
+                />
+                <MoneyField
+                  label="Spread"
+                  value={form.spread}
+                  onChange={(spread) => update({ spread })}
+                />
+                <MoneyField
+                  label="Slippage"
+                  value={form.slippage}
+                  onChange={(slippage) => update({ slippage })}
+                />
+              </>
+            ) : null}
+            <label>
+              Von
+              <input type="date" value={form.start} onChange={(event) => update({ start: event.target.value })} />
+            </label>
+            <label>
+              Bis
+              <input type="date" value={form.end} onChange={(event) => update({ end: event.target.value })} />
+            </label>
+            <button type="submit" disabled={busy || !form.assetId}>
+              Backtest starten
+            </button>
+          </form>
+        </Panel>
+
+        <Panel title="Gespeicherte Läufe">
+          <label className="run-picker">
+            <select
+              aria-label="Gespeicherte Läufe"
+              value={detail?.run.run_id ?? ""}
+              onChange={(event) => void chooseRun(event.target.value)}
+            >
+              <option value="">Lauf wählen</option>
+              {runs.map((run) => (
+                <option key={run.run_id} value={run.run_id}>
+                  {runLabel(run, assets, libraryNames)}
                 </option>
               ))}
-            <option value="explicit">Eigene Kosten</option>
-          </select>
-        </label>
-        {form.costMode === "explicit" ? (
-          <>
-            <MoneyField label="Fix" value={form.fixed} onChange={(fixed) => update({ fixed })} />
-            <MoneyField
-              label="Prozent"
-              value={form.costPercent}
-              onChange={(costPercent) => update({ costPercent })}
-            />
-            <MoneyField
-              label="Minimum"
-              value={form.minimum}
-              onChange={(minimum) => update({ minimum })}
-            />
-            <MoneyField
-              label="Maximum"
-              value={form.maximum}
-              onChange={(maximum) => update({ maximum })}
-            />
-            <MoneyField
-              label="Frei ab"
-              value={form.freeThreshold}
-              onChange={(freeThreshold) => update({ freeThreshold })}
-            />
-            <MoneyField
-              label="Spread"
-              value={form.spread}
-              onChange={(spread) => update({ spread })}
-            />
-            <MoneyField
-              label="Slippage"
-              value={form.slippage}
-              onChange={(slippage) => update({ slippage })}
-            />
-          </>
+            </select>
+          </label>
+        </Panel>
+
+        {message ? <p className="backtest-message">{message}</p> : null}
+        {detail ? (
+          <Result
+            detail={detail}
+            model={model}
+            markers={markers}
+            lines={lines}
+            libraryNames={libraryNames}
+          />
         ) : null}
-        <label>
-          Von
-          <input type="date" value={form.start} onChange={(event) => update({ start: event.target.value })} />
-        </label>
-        <label>
-          Bis
-          <input type="date" value={form.end} onChange={(event) => update({ end: event.target.value })} />
-        </label>
-        <button type="submit" disabled={busy || !form.assetId}>
-          Backtest starten
-        </button>
-      </form>
-
-      <label className="run-picker">
-        Gespeicherte Läufe
-        <select
-          value={detail?.run.run_id ?? ""}
-          onChange={(event) => void chooseRun(event.target.value)}
-        >
-          <option value="">Lauf wählen</option>
-          {runs.map((run) => (
-            <option key={run.run_id} value={run.run_id}>
-              {runLabel(run, assets, libraryNames)}
-            </option>
-          ))}
-        </select>
-      </label>
-
-      {message ? <p className="backtest-message">{message}</p> : null}
-      {detail ? (
-        <Result
-          detail={detail}
-          model={model}
-          markers={markers}
-          lines={lines}
-          libraryNames={libraryNames}
-        />
-      ) : null}
+      </div>
     </section>
   );
 }
@@ -420,99 +427,112 @@ function Result({
 }) {
   const run = detail.run;
   const metrics = run.metrics;
+  const money = (value: string) => formatMoney(value, metrics.currency);
+  const factor = metrics.profit_factor ? formatRounded(metrics.profit_factor, 2) : "—";
   return (
-    <div className="backtest-result">
-      <dl className="metrics">
-        <Metric label="Start" value={formatMoney(metrics.starting, metrics.currency)} />
-        <Metric label="Ende" value={formatMoney(metrics.ending, metrics.currency)} />
-        <Metric label="Gewinn" value={formatMoney(metrics.net_profit, metrics.currency)} />
-        <Metric label="Gewinn %" value={formatChange(metrics.net_profit_fraction)} />
-        <Metric label="Gebühren" value={formatMoney(metrics.fees, metrics.currency)} />
-        <Metric label="Trades" value={String(metrics.trades)} />
-        <Metric label="Treffer" value={formatMove(metrics.win_fraction)} />
-        <Metric label="Profit-Faktor" value={metrics.profit_factor ? formatRounded(metrics.profit_factor, 2) : "—"} />
-        <Metric label="Max. Drawdown" value={formatMoney(metrics.max_drawdown, metrics.currency)} />
-        <Metric label="Drawdown %" value={formatMove(metrics.max_drawdown_fraction)} />
-      </dl>
-      <p className="backtest-note">
-        {lineText(run, libraryNames)}
-        {run.closed_at_end ? " Die offene Position wurde am letzten Tag geschlossen." : ""}
-      </p>
-      {run.strategy_source ? (
-        <details className="backtest-source">
-          <summary>Programm des Laufs ({run.strategy_version})</summary>
-          <pre>{prettySource(run.strategy_source)}</pre>
-        </details>
-      ) : null}
-      <h2>Equity</h2>
-      <EquityChart rows={detail.equity} />
-      <h2>Chart</h2>
-      <p className="backtest-note">
-        Kauf und Verkauf liegen auf dem Daily-Chart. Stop und Ziel sind die gespeicherten Preise
-        des Laufs. Ein Trail ist ein Abstand und bleibt eine Zahl.
-      </p>
-      {model ? (
-        <div className="backtest-chart">
-          <PriceChart model={model} timeframe="1day" markers={markers} priceLines={lines} />
-        </div>
-      ) : (
-        <p className="backtest-message">Für diesen Lauf sind keine Daily-Bars gespeichert.</p>
-      )}
-      <h2>Journal</h2>
-      {detail.journal.length === 0 ? (
-        <p className="backtest-message">Keine Trades.</p>
-      ) : (
-        <div className="journal-scroll">
-          <table className="journal-table">
-            <thead>
-              <tr>
-                <th>Einstieg</th>
-                <th>Preis</th>
-                <th>Ausstieg</th>
-                <th>Preis</th>
-                <th>Menge</th>
-                <th>Grund</th>
-                <th>Netto</th>
-              </tr>
-            </thead>
-            <tbody>
-              {detail.journal.map((row) => (
-                <tr key={`${row.entry_time}-${row.exit_time}-${row.quantity}`}>
-                  <td>{row.entry_time.slice(0, 10)}</td>
-                  <td>{formatMoney(row.entry_price, row.currency)}</td>
-                  <td>{row.exit_time.slice(0, 10)}</td>
-                  <td>{formatMoney(row.exit_price, row.currency)}</td>
-                  <td>{row.quantity}</td>
-                  <td>{exitLabel(row.exit_role)}</td>
-                  <td>{formatMoney(row.net_pnl, row.currency)}</td>
+    <>
+      <div className="ui-kpis">
+        <Kpi
+          feature
+          label="Gewinn"
+          value={money(metrics.net_profit)}
+          sub={`${formatChange(metrics.net_profit_fraction)} auf ${money(metrics.starting)}`}
+        />
+        <Kpi
+          label="Endkapital"
+          value={money(metrics.ending)}
+          sub={`Gebühren ${money(metrics.fees)}`}
+        />
+        <Kpi
+          label="Max. Drawdown"
+          value={money(metrics.max_drawdown)}
+          sub={formatMove(metrics.max_drawdown_fraction)}
+        />
+        <Kpi
+          label="Trades"
+          value={String(metrics.trades)}
+          sub={`Treffer ${formatMove(metrics.win_fraction)} · Profit-Faktor ${factor}`}
+        />
+      </div>
+      <Panel
+        title="Lauf"
+        actions={
+          <>
+            <a href={`${apiBase()}${csvPath(run.run_id, "summary")}`}>Summary-CSV</a>
+            <a href={`${apiBase()}${csvPath(run.run_id, "journal")}`}>Journal-CSV</a>
+            <a href={`${apiBase()}${csvPath(run.run_id, "equity")}`}>Equity-CSV</a>
+          </>
+        }
+      >
+        <p className="backtest-note">
+          {lineText(run, libraryNames)}
+          {run.closed_at_end ? " Die offene Position wurde am letzten Tag geschlossen." : ""}
+        </p>
+        {run.strategy_source ? (
+          <details className="backtest-source">
+            <summary>Programm des Laufs ({run.strategy_version})</summary>
+            <pre>{prettySource(run.strategy_source)}</pre>
+          </details>
+        ) : null}
+        {detail.rejections.length > 0 ? (
+          <ul className="rejections">
+            {detail.rejections.map((rejection) => (
+              <li key={rejection}>{rejection}</li>
+            ))}
+          </ul>
+        ) : null}
+      </Panel>
+      <Panel title="Equity">
+        <EquityChart rows={detail.equity} />
+      </Panel>
+      <Panel title="Chart">
+        <p className="backtest-note">
+          Kauf und Verkauf liegen auf dem Daily-Chart. Stop und Ziel sind die gespeicherten Preise
+          des Laufs. Ein Trail ist ein Abstand und bleibt eine Zahl.
+        </p>
+        {model ? (
+          <div className="backtest-chart">
+            <PriceChart model={model} timeframe="1day" markers={markers} priceLines={lines} />
+          </div>
+        ) : (
+          <p className="backtest-message">Für diesen Lauf sind keine Daily-Bars gespeichert.</p>
+        )}
+      </Panel>
+      <Panel title="Journal">
+        {detail.journal.length === 0 ? (
+          <p className="ui-empty">Keine Trades.</p>
+        ) : (
+          <div className="ui-panel-flush">
+            <table>
+              <thead>
+                <tr>
+                  <th>Einstieg</th>
+                  <th className="num">Preis</th>
+                  <th>Ausstieg</th>
+                  <th className="num">Preis</th>
+                  <th className="num">Menge</th>
+                  <th>Grund</th>
+                  <th className="num">Netto</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-      <p className="csv-links">
-        <a href={`${apiBase()}${csvPath(run.run_id, "summary")}`}>Summary-CSV</a>
-        <a href={`${apiBase()}${csvPath(run.run_id, "journal")}`}>Journal-CSV</a>
-        <a href={`${apiBase()}${csvPath(run.run_id, "equity")}`}>Equity-CSV</a>
-      </p>
-      {detail.rejections.length > 0 ? (
-        <ul className="rejections">
-          {detail.rejections.map((rejection) => (
-            <li key={rejection}>{rejection}</li>
-          ))}
-        </ul>
-      ) : null}
-    </div>
-  );
-}
-
-function Metric({ label, value }: { label: string; value: string }) {
-  return (
-    <div>
-      <dt>{label}</dt>
-      <dd>{value}</dd>
-    </div>
+              </thead>
+              <tbody>
+                {detail.journal.map((row) => (
+                  <tr key={`${row.entry_time}-${row.exit_time}-${row.quantity}`}>
+                    <td>{row.entry_time.slice(0, 10)}</td>
+                    <td className="num">{formatMoney(row.entry_price, row.currency)}</td>
+                    <td>{row.exit_time.slice(0, 10)}</td>
+                    <td className="num">{formatMoney(row.exit_price, row.currency)}</td>
+                    <td className="num">{row.quantity}</td>
+                    <td>{exitLabel(row.exit_role)}</td>
+                    <td className="num">{formatMoney(row.net_pnl, row.currency)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Panel>
+    </>
   );
 }
 

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
 import { PageHeader } from "../../components/PageHeader";
+import { Panel } from "../../design/Panel";
 import { ThemeToggle } from "../../design/ThemeToggle";
 import { listCostProfiles, type CostProfile } from "../../services/backtests";
 import { getSettings, type SettingsView } from "../../services/overview";
@@ -43,56 +44,70 @@ export function SettingsPage() {
     <section className="page">
       <PageHeader title="Allgemein" intro="Darstellung, Provider und die gespeicherten Kostenprofile." />
       {error ? <p className="overview-error">{error}</p> : null}
+      <div className="ui-grid">
+        <Panel title="Darstellung">
+          <div className="overview-actions">
+            <ThemeToggle />
+          </div>
+          <p className="ui-note">System folgt der Einstellung des Betriebssystems.</p>
+        </Panel>
 
-      <h2>Darstellung</h2>
-      <div className="overview-actions">
-        <ThemeToggle />
+        <Panel title="Provider">
+          {settings === null ? (
+            <p className="ui-empty">Lade die Einstellungen.</p>
+          ) : (
+            <div className="ui-panel-flush">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Provider</th>
+                    <th>Schlüssel</th>
+                    <th className="num">Mappings</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {settings.providers.map((provider) => (
+                    <tr key={provider.name}>
+                      <td>{PROVIDERS[provider.name] ?? provider.name}</td>
+                      <td>
+                        <span
+                          className={`ui-chip ${provider.configured ? "ui-chip-ok" : "ui-chip-warn"}`}
+                        >
+                          {provider.configured ? "vorhanden" : "fehlt"}
+                        </span>
+                      </td>
+                      <td className="num">{provider.mappings}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Panel>
+
+        <Panel title="Kostenprofile">
+          <div className="ui-panel-flush">
+            <table>
+              <thead>
+                <tr>
+                  <th>Profil</th>
+                  <th className="num">Fix</th>
+                  <th className="num">Prozent</th>
+                </tr>
+              </thead>
+              <tbody>
+                {costs.map((profile) => (
+                  <tr key={profile.name}>
+                    <td>{profile.name}</td>
+                    <td className="num">{formatMoney(profile.fixed, profile.currency)}</td>
+                    <td className="num">{profile.percent}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Panel>
       </div>
-      <p className="overview-note">System folgt der Einstellung des Betriebssystems.</p>
-
-      <h2>Provider</h2>
-      {settings === null ? (
-        <p className="overview-note">Lade die Einstellungen.</p>
-      ) : (
-        <table className="overview-table">
-          <thead>
-            <tr>
-              <th>Provider</th>
-              <th>Schlüssel</th>
-              <th>Mappings</th>
-            </tr>
-          </thead>
-          <tbody>
-            {settings.providers.map((provider) => (
-              <tr key={provider.name}>
-                <td>{PROVIDERS[provider.name] ?? provider.name}</td>
-                <td>{provider.configured ? "vorhanden" : "fehlt"}</td>
-                <td>{provider.mappings}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-
-      <h2>Kostenprofile</h2>
-      <table className="overview-table">
-        <thead>
-          <tr>
-            <th>Profil</th>
-            <th>Fix</th>
-            <th>Prozent</th>
-          </tr>
-        </thead>
-        <tbody>
-          {costs.map((profile) => (
-            <tr key={profile.name}>
-              <td>{profile.name}</td>
-              <td>{formatMoney(profile.fixed, profile.currency)}</td>
-              <td>{profile.percent}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
     </section>
   );
 }

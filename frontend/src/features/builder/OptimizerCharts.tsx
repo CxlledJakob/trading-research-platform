@@ -46,7 +46,7 @@ export function OptimizerCharts({
   }
 
   return (
-    <section className="optimizer-charts">
+    <section className="ui-card ui-panel optimizer-charts">
       <h2>Suchraum</h2>
       {names.length === 1 ? <Ranking name={names[0] as string} points={points} recommended={recommended} onPick={setPicked} /> : null}
       {names.length >= 2 ? (

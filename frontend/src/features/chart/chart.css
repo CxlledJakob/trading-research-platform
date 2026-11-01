@@ -1,67 +1,19 @@
-.chart-controls {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px 16px;
-  margin: 16px 0 8px;
-}
-
-.chart-controls label {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  color: var(--muted);
-  font-size: 0.85rem;
-}
-
 .chart-controls select,
 .chart-controls input {
   min-width: 10rem;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--panel);
-  color: var(--text);
-  padding: 6px 8px;
 }
 
 .chart-import {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px 16px;
-  align-items: end;
-  margin: 0 0 8px;
-}
-
-.chart-import label {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  color: var(--muted);
-  font-size: 0.85rem;
-}
-
-.chart-import input,
-.chart-import button {
-  min-width: 10rem;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--panel);
-  color: var(--text);
-  padding: 6px 8px;
-}
-
-.chart-import button {
-  cursor: pointer;
-}
-
-.chart-import button:disabled {
-  color: var(--muted);
-  cursor: default;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
 }
 
 .chart-note,
 .chart-message {
   color: var(--muted);
-  margin: 8px 0;
+  font-size: 0.85rem;
+  margin: 10px 0 0;
 }
 
 .chart-legend {
@@ -71,6 +23,7 @@
   margin: 0 0 12px;
   padding: 0;
   color: var(--muted);
+  font-size: 0.85rem;
   list-style: none;
 }
 

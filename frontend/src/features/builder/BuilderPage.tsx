@@ -353,7 +353,7 @@ export function BuilderPage() {
         }
       />
       <>
-        <div className="builder-toolbar">
+        <div className="ui-card builder-toolbar">
           <button
             type="button"
             aria-expanded={libraryOpen}
@@ -398,7 +398,7 @@ export function BuilderPage() {
           <span className="builder-note">Der Entwurf wird im Browser gespeichert.</span>
         </div>
         {saving ? (
-          <form className="builder-dialog" onSubmit={(event) => void submitSave(event)}>
+          <form className="ui-card builder-dialog" onSubmit={(event) => void submitSave(event)}>
             <strong>
               {saving.kind === "new" || origin === null
                 ? "Als neue Strategie speichern"
@@ -435,7 +435,7 @@ export function BuilderPage() {
           </form>
         ) : null}
         {asking ? (
-          <div className="builder-dialog">
+          <div className="ui-card builder-dialog">
             <strong>{asking.text}</strong>
             <button
               type="button"
@@ -463,12 +463,12 @@ export function BuilderPage() {
               onMessage={setMessage}
             />
           ) : null}
-          <div className="builder-flow">
+          <div className="ui-card ui-panel builder-flow">
             <h2>Ablauf je Tagesschluss</h2>
             <StatementList items={draft.program.body} path="body" ctx={ctx} onChange={changeBody} />
           </div>
 
-          <aside className="builder-side">
+          <aside className="ui-card ui-panel builder-side">
             <h2>Parameter</h2>
             <ParameterTable
               parameters={draft.parameters}

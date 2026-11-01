@@ -1,60 +1,44 @@
-.alert-form {
+.alert-condition {
   display: flex;
   flex-wrap: wrap;
+  align-items: end;
   gap: 12px 16px;
-  align-items: end;
-  margin: 8px 0 16px;
-}
-
-.alert-form label,
-.alert-condition {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  color: var(--muted);
-  font-size: 0.85rem;
-}
-
-.alert-condition {
-  flex-direction: row;
-  flex-wrap: wrap;
-  align-items: end;
   width: 100%;
+  padding: 12px 0 0;
+  border-top: 1px solid var(--line);
 }
 
 .alert-form select,
-.alert-form input,
-.alert-form button,
-.alert-actions button {
+.alert-form input {
   min-width: 7rem;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--panel);
-  color: var(--text);
-  padding: 6px 8px;
-}
-
-.alert-form button,
-.alert-actions button {
-  cursor: pointer;
 }
 
 .alert-list {
   list-style: none;
   padding: 0;
-  margin: 0 0 24px;
+  margin: 0;
 }
 
 .alert-list li {
   display: flex;
   justify-content: space-between;
+  align-items: start;
   gap: 16px;
   border-bottom: 1px solid var(--line);
-  padding: 10px 0;
+  padding: 12px 0;
+}
+
+.alert-list li:first-child {
+  padding-top: 0;
+}
+
+.alert-list li:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
 }
 
 .alert-list p {
-  margin: 4px 0 0;
+  margin: 4px 0 8px;
 }
 
 .alert-note,
@@ -64,24 +48,10 @@
 }
 
 .alert-error {
+  margin: 0;
   color: var(--down);
 }
 
-.alert-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-variant-numeric: tabular-nums;
-}
-
-.alert-table th,
-.alert-table td {
-  border-bottom: 1px solid var(--line);
-  padding: 8px 12px;
-  text-align: left;
-}
-
-.alert-table th {
-  color: var(--muted);
-  font-size: 0.75rem;
-  font-weight: 600;
+.alert-note {
+  margin: 0;
 }

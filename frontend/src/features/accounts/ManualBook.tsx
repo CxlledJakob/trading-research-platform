@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 
 import { PageHeader } from "../../components/PageHeader";
+import { Kpi, Panel } from "../../design/Panel";
 import { ApiError } from "../../services/client";
 import {
   createTrade,
@@ -120,177 +121,188 @@ export function ManualBook({ account, title, intro }: ManualBookProps) {
       <PageHeader title={title} intro={intro} />
       {error ? <p className="account-error">{error}</p> : null}
       {book ? (
-        <>
-          <div className="account-summary">
-            <div>
-              <span>Guthaben</span>
-              <p>{formatMoney(book.cash, "EUR")}</p>
+        <div className="ui-stack">
+          <div className="ui-kpis">
+            <Kpi
+              feature
+              label="Guthaben"
+              value={formatMoney(book.cash, "EUR")}
+              sub="Cash in Euro"
+            />
+            <Kpi
+              label="Gesamtwert"
+              value={book.total_eur ? formatMoney(book.total_eur, "EUR") : "—"}
+              sub={
+                book.total_eur
+                  ? "Cash und Positionen in Euro"
+                  : "Braucht für jede Position einen letzten Daily-Kurs und einen Euro-Kurs."
+              }
+              />
+              <Kpi
+              label="Positionen"
+              value={book.positions.length}
+              sub={`${book.trades.length} Trades`}
+            />
             </div>
-            <div>
-              <span>Gesamtwert</span>
-              <p>{book.total_eur ? formatMoney(book.total_eur, "EUR") : "—"}</p>
-            </div>
-          </div>
-          {book.total_eur ? null : (
-            <p className="account-note">
-              Der Gesamtwert braucht für jede Position einen letzten Daily-Kurs und einen
-              Euro-Kurs.
-            </p>
-          )}
 
-          <h2>Positionen</h2>
-          {book.positions.length === 0 ? (
-            <p className="account-note">Noch keine Position.</p>
-          ) : (
-            <div className="account-scroll">
-              <table className="account-table">
-                <thead>
-                  <tr>
-                    <th>Symbol</th>
-                    <th className="num">Stück</th>
-                    <th className="num">Einstand</th>
-                    <th className="num">Kurs</th>
-                    <th className="num">Wert</th>
-                    <th className="num">Wert €</th>
-                    <th className="num">Offen €</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {book.positions.map((position) => (
-                    <tr key={position.asset_id}>
-                      <td>
-                        {position.symbol}
-                        <div className="account-note">{position.name}</div>
-                      </td>
-                      <td className="num">{position.quantity}</td>
-                      <td className="num">
-                        {formatMoney(position.average, position.currency)}
-                      </td>
-                      <td className="num">
-                        {formatMoney(position.last, position.currency)}
-                      </td>
-                      <td className="num">
-                        {formatMoney(position.value, position.currency)}
-                      </td>
-                      <td className="num">{formatMoney(position.value_eur, "EUR")}</td>
-                      <td className="num">
-                        {formatMoney(position.unrealized_eur, "EUR")}
-                      </td>
+            <Panel title="Positionen">
+            {book.positions.length === 0 ? (
+              <p className="ui-empty">Noch keine Position.</p>
+            ) : (
+              <div className="ui-panel-flush">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Symbol</th>
+                      <th className="num">Stück</th>
+                      <th className="num">Einstand</th>
+                      <th className="num">Kurs</th>
+                      <th className="num">Wert</th>
+                      <th className="num">Wert €</th>
+                      <th className="num">Offen €</th>
                     </tr>
+                  </thead>
+                  <tbody>
+                    {book.positions.map((position) => (
+                      <tr key={position.asset_id}>
+                        <td>
+                          <strong>{position.symbol}</strong>
+                          <div className="account-note">{position.name}</div>
+                        </td>
+                        <td className="num">{position.quantity}</td>
+                        <td className="num">
+                          {formatMoney(position.average, position.currency)}
+                        </td>
+                        <td className="num">
+                          {formatMoney(position.last, position.currency)}
+                        </td>
+                        <td className="num">
+                          {formatMoney(position.value, position.currency)}
+                        </td>
+                        <td className="num">{formatMoney(position.value_eur, "EUR")}</td>
+                        <td className="num">
+                          {formatMoney(position.unrealized_eur, "EUR")}
+                        </td>
+                      </tr>
                   ))}
                 </tbody>
               </table>
-            </div>
-          )}
+              </div>
+              )}
+              </Panel>
 
-          <h2>Trade</h2>
-          <form className="account-form" onSubmit={onTrade}>
-            <label>
-              Wertpapier
-              <select value={assetId} onChange={(event) => setAssetId(event.target.value)}>
-                {assets.map((asset) => (
-                  <option key={asset.asset_id} value={asset.asset_id}>
-                    {asset.symbol}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Seite
-              <select
-                value={side}
-                onChange={(event) => setSide(event.target.value as "buy" | "sell")}
-              >
-                <option value="buy">Kauf</option>
-                <option value="sell">Verkauf</option>
-              </select>
-            </label>
-            <label>
-              Stück
-              <input value={quantity} onChange={(event) => setQuantity(event.target.value)} />
-            </label>
-            <label>
-              Kurs
-              <input value={price} onChange={(event) => setPrice(event.target.value)} />
-            </label>
-            <label>
-              Gebühr €
-              <input value={fee} onChange={(event) => setFee(event.target.value)} />
-            </label>
-            <button type="submit" disabled={busy || !assetId}>
-              Buchen
-            </button>
-          </form>
-
-          <h2>Euro-Kurse</h2>
-          <p className="account-note">
-            Ein Kurs gilt für beide Konten und bleibt stehen, bis du ihn änderst. Euro ist 1.
-          </p>
-          {foreign.length === 0 ? (
-            <p className="account-note">Außer Euro ist noch kein Kurs gespeichert.</p>
-          ) : (
-            <ul>
-              {foreign.map((item) => (
-                <li key={item.currency}>
-                  1 {item.currency} = {formatMoney(item.eur_per_unit, "EUR", 4)}
-                </li>
-              ))}
-            </ul>
-          )}
-          <form className="account-form" onSubmit={onRate}>
-            <label>
-              Währung
-              <input
-                value={currency}
-                maxLength={3}
-                onChange={(event) => setCurrency(event.target.value.toUpperCase())}
-              />
-            </label>
-            <label>
-              Euro je Einheit
-              <input value={rate} onChange={(event) => setRate(event.target.value)} />
-            </label>
+              <div className="ui-grid">
+              <Panel title="Trade">
+              <form className="ui-form account-form" onSubmit={onTrade}>
+                <label>
+                  Wertpapier
+                  <select value={assetId} onChange={(event) => setAssetId(event.target.value)}>
+                    {assets.map((asset) => (
+                      <option key={asset.asset_id} value={asset.asset_id}>
+                        {asset.symbol}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Seite
+                  <select
+                    value={side}
+                    onChange={(event) => setSide(event.target.value as "buy" | "sell")}
+                  >
+                    <option value="buy">Kauf</option>
+                    <option value="sell">Verkauf</option>
+                  </select>
+                </label>
+                <label>
+                  Stück
+                  <input value={quantity} onChange={(event) => setQuantity(event.target.value)} />
+                </label>
+                <label>
+                  Kurs
+                  <input value={price} onChange={(event) => setPrice(event.target.value)} />
+                </label>
+                <label>
+                  Gebühr €
+                  <input value={fee} onChange={(event) => setFee(event.target.value)} />
+              </label>
+              <button type="submit" disabled={busy || !assetId}>
+                  Buchen
+                </button>
+              </form>
+              </Panel>
+              <Panel title="Euro-Kurse">
+              <p className="account-note">
+                Ein Kurs gilt für beide Konten und bleibt stehen, bis du ihn änderst. Euro ist 1.
+              </p>
+              {foreign.length === 0 ? (
+                <p className="account-note">Außer Euro ist noch kein Kurs gespeichert.</p>
+              ) : (
+                <ul className="account-rates">
+                  {foreign.map((item) => (
+                    <li key={item.currency}>
+                      1 {item.currency} = {formatMoney(item.eur_per_unit, "EUR", 4)}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <form className="ui-form account-form" onSubmit={onRate}>
+                <label>
+                  Währung
+                  <input
+                    value={currency}
+                    maxLength={3}
+                    onChange={(event) => setCurrency(event.target.value.toUpperCase())}
+                  />
+                </label>
+                <label>
+                  Euro je Einheit
+                  <input value={rate} onChange={(event) => setRate(event.target.value)} />
+              </label>
             <button type="submit" disabled={busy || !rate.trim()}>
               Kurs speichern
             </button>
-          </form>
+            </form>
+            </Panel>
+            </div>
 
-          <h2>Trades</h2>
-          {book.trades.length === 0 ? (
-            <p className="account-note">Noch kein Trade.</p>
-          ) : (
-            <div className="account-scroll">
-              <table className="account-table">
-                <thead>
-                  <tr>
-                    <th>Zeit</th>
-                    <th>Seite</th>
-                    <th className="num">Stück</th>
-                    <th className="num">Kurs</th>
-                    <th className="num">Gebühr</th>
-                    <th className="num">Realisiert</th>
-                    <th className="num">Guthaben</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {book.trades.map((trade) => (
-                    <tr key={trade.trade_id}>
-                      <td>{trade.traded_at.slice(0, 16).replace("T", " ")}</td>
-                      <td>{trade.side === "buy" ? "Kauf" : "Verkauf"}</td>
-                      <td className="num">{trade.quantity}</td>
-                      <td className="num">{formatMoney(trade.price, trade.currency)}</td>
-                      <td className="num">{formatMoney(trade.fee, "EUR")}</td>
-                      <td className="num">{formatMoney(trade.realized, "EUR")}</td>
-                      <td className="num">{formatMoney(trade.cash_after, "EUR")}</td>
+            <Panel title="Trades">
+            {book.trades.length === 0 ? (
+              <p className="ui-empty">Noch kein Trade.</p>
+            ) : (
+              <div className="ui-panel-flush">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Zeit</th>
+                      <th>Seite</th>
+                      <th className="num">Stück</th>
+                      <th className="num">Kurs</th>
+                      <th className="num">Gebühr</th>
+                      <th className="num">Realisiert</th>
+                      <th className="num">Guthaben</th>
                     </tr>
+                  </thead>
+                  <tbody>
+                    {book.trades.map((trade) => (
+                      <tr key={trade.trade_id}>
+                        <td>{trade.traded_at.slice(0, 16).replace("T", " ")}</td>
+                        <td>{trade.side === "buy" ? "Kauf" : "Verkauf"}</td>
+                        <td className="num">{trade.quantity}</td>
+                        <td className="num">{formatMoney(trade.price, trade.currency)}</td>
+                        <td className="num">{formatMoney(trade.fee, "EUR")}</td>
+                        <td className="num">{formatMoney(trade.realized, "EUR")}</td>
+                        <td className="num">{formatMoney(trade.cash_after, "EUR")}</td>
+                      </tr>
                   ))}
                 </tbody>
               </table>
             </div>
           )}
-        </>
+          </Panel>
+        </div>
       ) : (
-        <p className="account-note">Lade das Konto.</p>
+        <p className="ui-empty">Lade das Konto.</p>
       )}
     </section>
   );

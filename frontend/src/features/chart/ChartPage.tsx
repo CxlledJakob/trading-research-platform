@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router-dom";
 
 import { rememberChart, useRecentCharts } from "../../app/recent";
 import { PageHeader } from "../../components/PageHeader";
+import { Panel } from "../../design/Panel";
 import { SERIES } from "../../design/palette";
 import { ApiError } from "../../services/client";
 import {
@@ -137,99 +138,107 @@ export function ChartPage() {
   return (
     <section className="page chart-page">
       <PageHeader title={selected ? `${selected.symbol} · ${selected.name}` : "Chart"} />
-      <form className="chart-controls">
-        <label>
-          Asset
-          <select
-            value={assetId}
-            onChange={(event) => setSearchParams({ asset: event.target.value }, { replace: true })}
-          >
-            {assets.length === 0 ? <option value="">Keine Assets</option> : null}
-            {assets.map((asset) => (
-              <option key={asset.asset_id} value={asset.asset_id}>
-                {asset.symbol} · {asset.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Zeitrahmen
-          <select
-            value={timeframe}
-            onChange={(event) => setTimeframe(event.target.value as Timeframe)}
-          >
-            {chartTimeframes(deep).map((frame) => (
-              <option key={frame.value} value={frame.value}>
-                {frame.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Von
-          <input type="date" value={start} onChange={(event) => setStart(event.target.value)} />
-        </label>
-        <label>
-          Bis
-          <input type="date" value={end} onChange={(event) => setEnd(event.target.value)} />
-        </label>
-      </form>
-      {deep ? (
-        <form className="chart-import" onSubmit={(event) => void onImport(event)}>
-          <label>
-            CSV
-            <input
-              type="file"
-              accept=".csv,text/csv"
-              onChange={(event) => setFile(event.target.files?.[0] ?? null)}
-            />
-          </label>
-          <label>
-            Zeitzone
-            <input
-              value={zone}
-              placeholder="Europe/Athens"
-              onChange={(event) => setZone(event.target.value)}
-            />
-          </label>
-          <label>
-            Broker
-            <input
-              value={broker}
-              placeholder="icmarkets"
-              onChange={(event) => setBroker(event.target.value)}
-            />
-          </label>
-          <button type="submit" disabled={importing}>
-            5 Minuten importieren
-          </button>
-        </form>
-      ) : null}
-      <p className="chart-note">
-        Die Zeitachse zeigt die gespeicherte UTC-Zeit. Eine Tageskerze liegt auf ihrer
-        Sitzungsmarke.
-      </p>
-      {deep ? (
-        <p className="chart-note">
-          Die Zeit in der Datei ist die Öffnungszeit der Kerze in der Broker-Zeitzone.
-          Tick-Volumen wird nicht übernommen.
-        </p>
-      ) : null}
-      {notice ? <p className="chart-message">{notice}</p> : null}
-      <ul className="chart-legend">
-        <li>
-          <span className="swatch" style={{ background: SERIES.blue }} /> SMA 50
-        </li>
-        <li>
-          <span className="swatch" style={{ background: SERIES.pink }} /> SMA 100
-        </li>
-        <li>
-          <span className="swatch" style={{ background: SERIES.violet }} /> SMA 200
-        </li>
-        <li>RSI und MACD liegen unter dem Kurs.</li>
-      </ul>
-      {message ? <p className="chart-message">{message}</p> : null}
-      {model ? <PriceChart model={model} timeframe={timeframe} /> : null}
+      <div className="ui-stack">
+        <Panel>
+          <form className="ui-form chart-controls">
+            <label>
+              Asset
+              <select
+                value={assetId}
+                onChange={(event) =>
+                  setSearchParams({ asset: event.target.value }, { replace: true })
+                }
+              >
+                {assets.length === 0 ? <option value="">Keine Assets</option> : null}
+                {assets.map((asset) => (
+                  <option key={asset.asset_id} value={asset.asset_id}>
+                    {asset.symbol} · {asset.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Zeitrahmen
+              <select
+                value={timeframe}
+                onChange={(event) => setTimeframe(event.target.value as Timeframe)}
+              >
+                {chartTimeframes(deep).map((frame) => (
+                  <option key={frame.value} value={frame.value}>
+                    {frame.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Von
+              <input type="date" value={start} onChange={(event) => setStart(event.target.value)} />
+            </label>
+            <label>
+              Bis
+              <input type="date" value={end} onChange={(event) => setEnd(event.target.value)} />
+            </label>
+          </form>
+          {deep ? (
+            <form className="ui-form chart-import" onSubmit={(event) => void onImport(event)}>
+              <label>
+                CSV
+                <input
+                  type="file"
+                  accept=".csv,text/csv"
+                  onChange={(event) => setFile(event.target.files?.[0] ?? null)}
+                />
+              </label>
+              <label>
+                Zeitzone
+                <input
+                  value={zone}
+                  placeholder="Europe/Athens"
+                  onChange={(event) => setZone(event.target.value)}
+                />
+              </label>
+              <label>
+                Broker
+                <input
+                  value={broker}
+                  placeholder="icmarkets"
+                  onChange={(event) => setBroker(event.target.value)}
+                />
+              </label>
+              <button type="submit" disabled={importing}>
+                5 Minuten importieren
+              </button>
+            </form>
+          ) : null}
+          <p className="chart-note">
+            Die Zeitachse zeigt die gespeicherte UTC-Zeit. Eine Tageskerze liegt auf ihrer
+            Sitzungsmarke.
+          </p>
+          {deep ? (
+            <p className="chart-note">
+              Die Zeit in der Datei ist die Öffnungszeit der Kerze in der Broker-Zeitzone.
+              Tick-Volumen wird nicht übernommen.
+            </p>
+          ) : null}
+          {notice ? <p className="chart-message">{notice}</p> : null}
+        </Panel>
+        <Panel>
+          <ul className="chart-legend">
+            <li>
+              <span className="swatch" style={{ background: SERIES.blue }} /> SMA 50
+            </li>
+            <li>
+              <span className="swatch" style={{ background: SERIES.pink }} /> SMA 100
+            </li>
+            <li>
+              <span className="swatch" style={{ background: SERIES.violet }} /> SMA 200
+            </li>
+            <li>RSI und MACD liegen unter dem Kurs.</li>
+          </ul>
+          {message ? <p className="chart-message">{message}</p> : null}
+          {model ? <PriceChart model={model} timeframe={timeframe} /> : null}
+        </Panel>
+      </div>
     </section>
   );
 }

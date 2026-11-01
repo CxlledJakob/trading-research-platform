@@ -1,19 +1,21 @@
 .builder-toolbar {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 8px;
   align-items: center;
-  margin: 12px 0;
+  margin: 0 0 18px;
+  padding: 10px 14px;
 }
 
 .builder-page button,
 .builder-page select,
 .builder-page input:not([type="checkbox"]) {
+  height: auto;
   border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--panel);
+  border-radius: var(--radius-s);
+  background: var(--surface-2);
   color: var(--text);
-  padding: 4px 6px;
+  padding: 4px 7px;
   font: inherit;
   font-size: 0.85rem;
 }
@@ -42,8 +44,13 @@
 .builder-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 26rem;
-  gap: 24px;
+  gap: 18px;
   align-items: start;
+}
+
+.builder-flow > h2:first-child,
+.builder-side > h2:first-child {
+  margin-top: 0;
 }
 
 .builder-layout.with-library {
@@ -80,10 +87,7 @@
 }
 
 .library-panel {
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--panel);
-  padding: 4px 12px 12px;
+  padding: 4px 14px 14px;
 }
 
 .library-panel h3 {
@@ -114,7 +118,7 @@
 }
 
 .library-list > li.current > .library-row .library-name {
-  color: var(--accent);
+  color: var(--primary);
 }
 
 .library-list > li.archived {
@@ -165,7 +169,7 @@
 }
 
 .library-versions li.current {
-  border-left-color: var(--accent);
+  border-left-color: var(--primary);
 }
 
 .library-python li {
@@ -190,9 +194,9 @@
 
 .flow-card {
   border: 1px solid var(--line);
-  border-left: 4px solid var(--accent);
-  border-radius: 8px;
-  background: var(--panel);
+  border-left: 4px solid var(--primary);
+  border-radius: var(--radius-m);
+  background: var(--surface-solid);
   padding: 8px 10px;
 }
 
@@ -319,7 +323,7 @@
   gap: 4px;
   align-items: center;
   border: 1px dotted var(--line);
-  border-radius: 6px;
+  border-radius: var(--radius-s);
   padding: 2px 4px;
 }
 
@@ -361,6 +365,10 @@ tr.has-problem input,
 
 .builder-problems code {
   color: var(--muted);
+}
+
+.param-table {
+  overflow-x: auto;
 }
 
 .param-table table {
@@ -426,11 +434,8 @@ tr.has-problem input,
   flex-wrap: wrap;
   gap: 10px;
   align-items: flex-end;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--panel);
-  padding: 10px 12px;
-  margin: 0 0 12px;
+  padding: 12px 14px;
+  margin: 0 0 18px;
 }
 
 .builder-dialog strong {
@@ -465,14 +470,25 @@ tr.has-problem input,
 .optimizer {
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  margin-top: 12px;
+  gap: 18px;
+}
+
+.optimizer-job,
+.optimizer-charts,
+.optimizer-history,
+.optimizer-experiments.ui-card {
+  overflow-x: auto;
+}
+
+.optimizer-job > p {
+  margin: 4px 0;
+  font-size: 0.88rem;
 }
 
 .optimizer-form {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(22rem, 1fr));
-  gap: 16px;
+  gap: 18px;
   align-items: start;
 }
 
@@ -480,9 +496,7 @@ tr.has-problem input,
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  padding: 10px 12px;
+  padding: 16px 18px;
   margin: 0;
   min-width: 0;
 }
@@ -497,9 +511,13 @@ tr.has-problem input,
 }
 
 .optimizer-form legend {
-  color: var(--muted);
-  font-size: 0.85rem;
-  padding: 0 4px;
+  float: left;
+  width: 100%;
+  margin-bottom: 4px;
+  padding: 0;
+  color: var(--text);
+  font-size: 1rem;
+  font-weight: 650;
 }
 
 .optimizer-form label {
@@ -561,13 +579,15 @@ tr.has-problem input,
   font-size: 0.85rem;
 }
 
-.optimizer table {
+.optimizer table,
+.optimizer-experiments table {
   border-collapse: collapse;
   font-size: 0.85rem;
   width: 100%;
 }
 
-.optimizer th {
+.optimizer th,
+.optimizer-experiments th {
   color: var(--muted);
   font-weight: 500;
   text-align: left;
@@ -575,7 +595,8 @@ tr.has-problem input,
   border-bottom: 1px solid var(--line);
 }
 
-.optimizer td {
+.optimizer td,
+.optimizer-experiments td {
   padding: 4px 6px;
   border-bottom: 1px solid var(--line);
 }
@@ -589,7 +610,6 @@ tr.has-problem input,
   max-width: 32rem;
 }
 
-.optimizer-charts,
 .optimizer-heatmap,
 .optimizer-rank,
 .optimizer-all {
@@ -623,13 +643,15 @@ tr.has-problem input,
 .optimizer-rank-track {
   display: block;
   height: 0.7rem;
-  background: var(--bg);
+  border-radius: 999px;
+  background: var(--surface-2);
+  overflow: hidden;
 }
 
 .optimizer-rank-bar {
   display: block;
   height: 100%;
-  background: var(--accent);
+  background: var(--primary);
 }
 
 .optimizer-rank-invalid {

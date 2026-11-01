@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 import { refreshStatus } from "../../components/HeaderStatus";
 import { PageHeader } from "../../components/PageHeader";
+import { Kpi, Panel } from "../../design/Panel";
 import { getSettings, runDataUpdate, type SettingsView } from "../../services/overview";
 import { errorText } from "./errors";
 import "../dashboard/dashboard.css";
@@ -57,7 +58,7 @@ export function DataUpdatePage() {
           <button
             type="button"
             className="ui-btn ui-btn-primary"
-            onClick={onUpdate}
+            onClick={() => void onUpdate()}
             disabled={busy || settings === null}
           >
             {busy ? "Aktualisiert …" : "Daten aktualisieren"}
@@ -68,36 +69,41 @@ export function DataUpdatePage() {
       {notice ? <p className="overview-note">{notice}</p> : null}
 
       {settings === null ? (
-        <p className="overview-note">Lade den letzten Stand.</p>
+        <p className="ui-empty">Lade den letzten Stand.</p>
       ) : (
-        <p className="overview-note">
-          Zuletzt {lastUpdate(settings.last_update)}: {settings.updated} aktualisiert,{" "}
-          {settings.failed} fehlgeschlagen, {settings.skipped} übersprungen.
-        </p>
+        <div className="ui-stack">
+          <div className="ui-kpis">
+            <Kpi feature label="Letztes Update" value={lastUpdate(settings.last_update)} />
+            <Kpi label="Aktualisiert" value={settings.updated} sub="Serien mit neuen Kerzen" />
+            <Kpi label="Fehlgeschlagen" value={settings.failed} sub="Serien mit Fehler" />
+            <Kpi label="Übersprungen" value={settings.skipped} sub="inaktive Titel" />
+          </div>
+          {settings.updates.length > 0 ? (
+            <Panel title="Fehler">
+              <div className="ui-panel-flush">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Asset</th>
+                      <th>Zeit</th>
+                      <th>Fehler</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {settings.updates.map((item) => (
+                      <tr key={`${item.asset_id}-${item.timeframe}`}>
+                        <td>{item.asset_id}</td>
+                        <td>{item.timeframe}</td>
+                        <td className="overview-down wrap">{item.error}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </Panel>
+          ) : null}
+        </div>
       )}
-      {settings !== null && settings.updates.length > 0 ? (
-        <>
-          <h2>Fehler</h2>
-          <table className="overview-table">
-            <thead>
-              <tr>
-                <th>Asset</th>
-                <th>Zeit</th>
-                <th>Fehler</th>
-              </tr>
-            </thead>
-            <tbody>
-              {settings.updates.map((item) => (
-                <tr key={`${item.asset_id}-${item.timeframe}`}>
-                  <td>{item.asset_id}</td>
-                  <td>{item.timeframe}</td>
-                  <td>{item.error}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </>
-      ) : null}
     </section>
   );
 }

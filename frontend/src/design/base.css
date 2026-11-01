@@ -1,0 +1,152 @@
+/* Defaults for plain elements inside a page. :where keeps them at zero specificity so page styles win. */
+
+:where(.page) h2 {
+  margin: 0 0 10px;
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: -0.005em;
+}
+
+:where(.page) h3 {
+  margin: 0 0 6px;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+:where(.page) label {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+:where(.page) button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text);
+  cursor: pointer;
+  font-size: 0.85rem;
+  font-weight: 600;
+  padding: 7px 14px;
+  transition:
+    background 120ms ease,
+    border-color 120ms ease;
+}
+
+:where(.page) button:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--primary) 40%, var(--line));
+  background: var(--surface-hover);
+}
+
+:where(.page) button[type="submit"] {
+  border-color: transparent;
+  background: linear-gradient(135deg, var(--primary), var(--primary-strong));
+  color: var(--on-primary);
+}
+
+:where(.page) button[type="submit"]:hover:not(:disabled) {
+  border-color: transparent;
+  background: linear-gradient(135deg, var(--primary-strong), var(--primary-strong));
+}
+
+:where(.page) button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+:where(.page) select,
+:where(.page) textarea,
+:where(.page) input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"]) {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  background: var(--surface-2);
+  color: var(--text);
+  padding: 7px 10px;
+  font-size: 0.9rem;
+  line-height: 1.25;
+}
+
+:where(.page) select,
+:where(.page) input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"]) {
+  box-sizing: border-box;
+  height: 2.25rem;
+}
+
+:where(.page) select:focus-visible,
+:where(.page) textarea:focus-visible,
+:where(.page) input:focus-visible {
+  border-color: var(--primary);
+}
+
+:where(.page) select option {
+  background: var(--surface-solid);
+  color: var(--text);
+}
+
+:where(.page) input[type="checkbox"],
+:where(.page) input[type="radio"] {
+  accent-color: var(--primary);
+}
+
+:where(.page) input[type="file"] {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+:where(.page) input[type="file"]::file-selector-button {
+  margin-right: 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text);
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+  padding: 6px 12px;
+}
+
+:where(.page) table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+:where(.page) th,
+:where(.page) td {
+  border-bottom: 1px solid var(--line);
+  padding: 9px 12px;
+  text-align: left;
+}
+
+:where(.page) th {
+  color: var(--muted);
+  font-size: 0.74rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+:where(.page) tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+:where(.page) tbody tr:hover td {
+  background: var(--surface-hover);
+}
+
+:where(.page) a {
+  color: var(--primary-strong);
+}
+
+:where(.page) summary {
+  color: var(--muted);
+  cursor: pointer;
+}
+
+:where(.page) pre {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  background: var(--surface-2);
+}

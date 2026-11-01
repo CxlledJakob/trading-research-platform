@@ -449,7 +449,7 @@ export function OptimizerPanel({
     <div className="optimizer">
       {message ? <p className="builder-message">{message}</p> : null}
       <form className="optimizer-form" onSubmit={(event) => void start(event)}>
-        <fieldset>
+        <fieldset className="ui-card">
           <legend>Strategie und Daten</legend>
           <label>
             Strategie
@@ -523,7 +523,7 @@ export function OptimizerPanel({
           </div>
         </fieldset>
 
-        <fieldset>
+        <fieldset className="ui-card">
           <legend>Größe und Kosten</legend>
           <label>
             Größe
@@ -574,7 +574,7 @@ export function OptimizerPanel({
           </label>
         </fieldset>
 
-        <fieldset className="optimizer-goal">
+        <fieldset className="ui-card optimizer-goal">
           <legend>Ziel und Bedingungen</legend>
           <table>
             <thead>
@@ -736,7 +736,7 @@ export function OptimizerPanel({
           </p>
         </fieldset>
 
-        <fieldset>
+        <fieldset className="ui-card">
           <legend>Suchverfahren</legend>
           <div className="optimizer-modes">
             {ALGORITHMS.map(([algorithm, label, hint]) => (
@@ -792,7 +792,7 @@ export function OptimizerPanel({
           ) : null}
         </fieldset>
 
-        <fieldset className="optimizer-ranges">
+        <fieldset className="ui-card optimizer-ranges">
           <legend>Suchbereich</legend>
           <table>
             <thead>
@@ -920,7 +920,7 @@ function JobDetail({
   const recommended = job.recommendation;
   const recommendedRank = job.top.findIndex((item) => item.candidate === recommended?.candidate);
   return (
-    <section className="optimizer-job">
+    <section className="ui-card ui-panel optimizer-job">
       <h2>
         {job.strategy_name} v{job.strategy_version} · {assetLabel(job.asset_id)} ·{" "}
         {dataModeLabel(job.data_mode)}
@@ -1350,7 +1350,7 @@ function JobList({
     return null;
   }
   return (
-    <section className="optimizer-history">
+    <section className="ui-card ui-panel optimizer-history">
       <h2>Frühere Optimierungen</h2>
       <table>
         <thead>

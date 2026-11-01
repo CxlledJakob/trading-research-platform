@@ -28,7 +28,7 @@ export function ExperimentList({
   }
 
   return (
-    <section className="optimizer-experiments">
+    <section className="ui-card ui-panel optimizer-experiments">
       <table>
         <thead>
           <tr>
