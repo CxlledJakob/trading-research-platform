@@ -7,6 +7,7 @@ it("keeps every route in the navigation order", () => {
   expect(pages.map((page) => page.path)).toEqual([
     "/",
     "/watchlist",
+    "/watchlist/heatmap",
     "/chart",
     "/builder",
     "/backtesting",

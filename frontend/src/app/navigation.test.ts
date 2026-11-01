@@ -17,6 +17,7 @@ it("groups the research pages into seven sections", () => {
   expect(sectionOf("/optimization")?.label).toBe("Strategie-Builder");
   expect(sectionOf("/paper")?.label).toBe("Portfolio");
   expect(sectionOf("/settings/data-health")?.label).toBe("Einstellungen");
+  expect(sectionOf("/watchlist/heatmap")?.label).toBe("Watchlist");
   expect(sectionOf("/nowhere")).toBeUndefined();
 });
 
@@ -27,6 +28,7 @@ it("shows FinVault only the dashboard, the watchlist and the chart", () => {
     "/chart",
   ]);
   expect(allowedIn("finvault", "/chart")).toBe(true);
+  expect(allowedIn("finvault", "/watchlist/heatmap")).toBe(true);
   expect(allowedIn("finvault", "/backtesting")).toBe(false);
   expect(allowedIn("research", "/backtesting")).toBe(true);
   expect(allowedIn("research", "/nowhere")).toBe(false);

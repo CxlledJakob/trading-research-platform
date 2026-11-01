@@ -74,6 +74,21 @@ class SqliteAssetRepository:
         ).fetchall()
         return tuple(_asset_from_row(row) for row in rows)
 
+    def taxonomy_unseeded(self) -> tuple[Asset, ...]:
+        """Assets the starter taxonomy has not been applied to yet."""
+        rows = self._connection.execute(
+            "SELECT * FROM assets WHERE taxonomy_seeded = 0 ORDER BY symbol"
+        ).fetchall()
+        return tuple(_asset_from_row(row) for row in rows)
+
+    def mark_taxonomy_seeded(self, asset_id: AssetId) -> None:
+        """Keep the starter taxonomy from touching this asset again."""
+        self._connection.execute(
+            "UPDATE assets SET taxonomy_seeded = 1 WHERE asset_id = ?",
+            (asset_id.value,),
+        )
+        self._connection.commit()
+
 
 def _parameters(asset: Asset) -> tuple[object, ...]:
     return (

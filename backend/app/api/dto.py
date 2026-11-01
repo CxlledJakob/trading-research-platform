@@ -36,6 +36,8 @@ from app.application.research import (
     BarSeriesView,
     RunSummary,
     StoredRun,
+    TaxonomyInput,
+    WatchlistEntry,
 )
 from app.application.strategies import (
     CostInput,
@@ -53,7 +55,7 @@ from app.domain.performance.report import EquityPoint, JournalEntry, TradeMetric
 from app.domain.portfolio.manual import BookTrade
 from app.domain.quantity import Quantity
 from app.domain.research.grid import MAX_CANDIDATES, Range
-from app.domain.watchlist import Watchlist
+from app.domain.watchlist.insights import Spark
 from app.infrastructure.storage.updates import SeriesUpdate
 
 
@@ -881,6 +883,15 @@ class HealthResponse(BaseModel):
     status: str
 
 
+class SparkResponse(BaseModel):
+    range: str
+    timeframe: str
+    start: datetime
+    end: datetime
+    change: str | None
+    closes: list[str]
+
+
 class WatchlistItemResponse(BaseModel):
     asset_id: str
     symbol: str
@@ -898,10 +909,39 @@ class WatchlistItemResponse(BaseModel):
     macd: str | None
     macd_histogram: str | None
     as_of: datetime | None
+    asset_type: str
+    country: str | None
+    exchange: str | None
+    sector: str | None
+    industry: str | None
+    distance_sma_200: str | None
+    performance: dict[str, str | None]
+    labels: list[str]
+    spark: SparkResponse | None
 
 
 class WatchlistResponse(BaseModel):
+    range: str
     items: list[WatchlistItemResponse]
+
+
+class TaxonomyRequest(BaseModel):
+    """Classification of one asset. A blank or missing field is cleared."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    country: str | None = None
+    exchange: str | None = None
+    sector: str | None = None
+    industry: str | None = None
+
+    def to_input(self) -> TaxonomyInput:
+        return TaxonomyInput(
+            country=self.country,
+            exchange=self.exchange,
+            sector=self.sector,
+            industry=self.industry,
+        )
 
 
 class MappingResponse(BaseModel):
@@ -1085,29 +1125,59 @@ class RunDetailResponse(BaseModel):
     rejections: list[str]
 
 
-def watchlist_response(watchlist: Watchlist) -> WatchlistResponse:
+def watchlist_response(
+    spark_range: str, entries: tuple[WatchlistEntry, ...]
+) -> WatchlistResponse:
     return WatchlistResponse(
-        items=[
-            WatchlistItemResponse(
-                asset_id=item.asset_id.value,
-                symbol=item.symbol,
-                name=item.name,
-                currency=item.currency.code,
-                price=_optional_money(item.price),
-                daily_change=_decimal(item.daily_change),
-                daily_change_amount=_optional_money(item.daily_change_amount),
-                sma_50=_decimal(item.sma_50),
-                sma_100=_decimal(item.sma_100),
-                sma_200=_decimal(item.sma_200),
-                versus_sma_200=_decimal(item.versus_sma_200),
-                trend=None if item.trend is None else item.trend.value,
-                rsi=_decimal(item.rsi),
-                macd=_decimal(item.macd),
-                macd_histogram=_decimal(item.macd_histogram),
-                as_of=item.as_of,
-            )
-            for item in watchlist.items
-        ]
+        range=spark_range,
+        items=[_watchlist_item(entry) for entry in entries],
+    )
+
+
+def _watchlist_item(entry: WatchlistEntry) -> WatchlistItemResponse:
+    item = entry.item
+    asset = entry.asset
+    insights = entry.insights
+    return WatchlistItemResponse(
+        asset_id=item.asset_id.value,
+        symbol=item.symbol,
+        name=item.name,
+        currency=item.currency.code,
+        price=_optional_money(item.price),
+        daily_change=_decimal(item.daily_change),
+        daily_change_amount=_optional_money(item.daily_change_amount),
+        sma_50=_decimal(item.sma_50),
+        sma_100=_decimal(item.sma_100),
+        sma_200=_decimal(item.sma_200),
+        versus_sma_200=_decimal(item.versus_sma_200),
+        trend=None if item.trend is None else item.trend.value,
+        rsi=_decimal(item.rsi),
+        macd=_decimal(item.macd),
+        macd_histogram=_decimal(item.macd_histogram),
+        as_of=item.as_of,
+        asset_type=asset.asset_type.value,
+        country=asset.country,
+        exchange=asset.exchange,
+        sector=asset.sector,
+        industry=asset.industry,
+        distance_sma_200=_decimal(insights.distance_sma_200),
+        performance={
+            period.value: _decimal(value)
+            for period, value in insights.performance.items()
+        },
+        labels=[label.value for label in insights.labels],
+        spark=None if entry.spark is None else _spark(entry.spark),
+    )
+
+
+def _spark(spark: Spark) -> SparkResponse:
+    return SparkResponse(
+        range=spark.range.value,
+        timeframe=spark.timeframe.value,
+        start=spark.start,
+        end=spark.end,
+        change=_decimal(spark.change),
+        closes=[format(value, "f") for value in spark.closes],
     )
 
 

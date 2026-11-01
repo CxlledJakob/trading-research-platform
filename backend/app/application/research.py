@@ -8,7 +8,7 @@ in SQLite and written to the three CSV files.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -35,9 +35,13 @@ from app.application.strategies import (
 from app.application.watchlist_cache import (
     cache_key,
     cache_path,
+    dump_insights,
+    dump_intraday,
     dump_row,
     fresh,
     load_cache,
+    load_insights,
+    load_intraday,
     load_row,
     save_cache,
 )
@@ -66,7 +70,14 @@ from app.domain.performance import build_report, write_csvs
 from app.domain.portfolio.sizer import Sizer
 from app.domain.portfolio.sizing import Sizing
 from app.domain.strategy.api import Strategy
-from app.domain.watchlist import Watchlist, watchlist_closes
+from app.domain.watchlist import Watchlist, WatchlistItem, watchlist_closes
+from app.domain.watchlist.insights import (
+    Insights,
+    Spark,
+    SparkRange,
+    watchlist_insights,
+)
+from app.domain.watchlist.insights import spark as spark_line
 from app.infrastructure.storage.errors import StorageError
 from app.infrastructure.storage.runs import RunSummary, StoredRun
 from app.infrastructure.storage.store import Storage
@@ -84,6 +95,26 @@ class AssetView:
 
     asset: Asset
     mappings: tuple[SymbolMapping, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class WatchlistEntry:
+    """One watchlist tile: the asset, its V1 row, and the WP22 figures."""
+
+    asset: Asset
+    item: WatchlistItem
+    insights: Insights
+    spark: Spark | None
+
+
+@dataclass(frozen=True, slots=True)
+class TaxonomyInput:
+    """Edited classification of one asset. Blank or missing clears a field."""
+
+    country: str | None = None
+    exchange: str | None = None
+    sector: str | None = None
+    industry: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -133,37 +164,100 @@ class Research:
         return tuple(self._view(asset) for asset in assets)
 
     def watchlist(self) -> Watchlist:
+        board = self.watchlist_board(SparkRange.MONTH_1.value)
+        return Watchlist(tuple(entry.item for entry in board))
+
+    def watchlist_board(self, spark_range: str) -> tuple[WatchlistEntry, ...]:
+        """Every stored asset with its row, insights, and one sparkline.
+
+        The five-day sparkline uses four-hour bars where the asset has them
+        and daily closes otherwise.
+        """
+        try:
+            chosen = SparkRange.parse(spark_range)
+        except ValueError as exc:
+            raise InvalidRequest(str(exc)) from exc
         path = cache_path(self._storage.root)
         cache = load_cache(path)
         changed = False
-        items = []
+        entries = []
         for asset in self._storage.assets.list_assets():
-            adjustment = series_adjustment(asset.asset_type)
-            key = cache_key(asset, Timeframe.DAILY.value, adjustment.value)
-            stamp = self._storage.series_stamp(
-                asset.asset_id, Timeframe.DAILY, adjustment
-            )
-            cached = cache.get(key)
-            if stamp is not None and isinstance(cached, dict) and fresh(cached, stamp):
-                item = load_row(asset, cached)
-                if item is not None:
-                    items.append(item)
-                    continue
-            if stamp is None:
-                items.append(watchlist_closes(asset, (), None))
-                continue
-            loaded = self._storage.read_closes(
-                asset.asset_id, Timeframe.DAILY, adjustment
-            )
-            if loaded.closes and loaded.currency != asset.currency.code:
-                raise InvalidRequest("bars must use the asset currency")
-            item = watchlist_closes(asset, loaded.closes, loaded.as_of)
-            cache[key] = dump_row(stamp, item)
-            changed = True
-            items.append(item)
+            item, insights, dirty = self._daily_entry(asset, cache)
+            changed = changed or dirty
+            spark = insights.sparks.get(chosen)
+            if chosen is SparkRange.DAYS_5:
+                intraday, dirty = self._intraday_spark(asset, cache)
+                changed = changed or dirty
+                spark = intraday or spark
+            entries.append(WatchlistEntry(asset, item, insights, spark))
         if changed:
             save_cache(path, cache)
-        return Watchlist(tuple(items))
+        return tuple(entries)
+
+    def update_taxonomy(self, asset_id: str, values: TaxonomyInput) -> AssetView:
+        """Replace country, exchange, sector, and industry. Blank clears.
+
+        The starter taxonomy no longer touches an edited asset.
+        """
+        asset = self._asset(asset_id)
+        try:
+            updated = replace(
+                asset,
+                country=_blank_to_none(values.country),
+                exchange=_blank_to_none(values.exchange),
+                sector=_blank_to_none(values.sector),
+                industry=_blank_to_none(values.industry),
+            )
+        except (TypeError, ValueError) as exc:
+            raise InvalidRequest(str(exc)) from exc
+        self._storage.assets.update(updated)
+        self._storage.assets.mark_taxonomy_seeded(updated.asset_id)
+        return self._view(updated)
+
+    def _daily_entry(
+        self, asset: Asset, cache: dict[str, dict[str, object]]
+    ) -> tuple[WatchlistItem, Insights, bool]:
+        adjustment = series_adjustment(asset.asset_type)
+        key = cache_key(asset, Timeframe.DAILY.value, adjustment.value)
+        stamp = self._storage.series_stamp(asset.asset_id, Timeframe.DAILY, adjustment)
+        if stamp is None:
+            empty = watchlist_closes(asset, (), None)
+            return empty, watchlist_insights(empty, (), ()), False
+        cached = cache.get(key)
+        if isinstance(cached, dict) and fresh(cached, stamp):
+            item = load_row(asset, cached)
+            insights = load_insights(cached)
+            if item is not None and insights is not None:
+                return item, insights, False
+        loaded = self._storage.read_closes(asset.asset_id, Timeframe.DAILY, adjustment)
+        if loaded.closes and loaded.currency != asset.currency.code:
+            raise InvalidRequest("bars must use the asset currency")
+        item = watchlist_closes(asset, loaded.closes, loaded.as_of)
+        insights = watchlist_insights(item, loaded.timestamps, loaded.closes)
+        cache[key] = {**dump_row(stamp, item), "insights": dump_insights(insights)}
+        return item, insights, True
+
+    def _intraday_spark(
+        self, asset: Asset, cache: dict[str, dict[str, object]]
+    ) -> tuple[Spark | None, bool]:
+        adjustment = _stored_adjustment(asset, Timeframe.H4)
+        stamp = self._storage.series_stamp(asset.asset_id, Timeframe.H4, adjustment)
+        if stamp is None:
+            return None, False
+        key = cache_key(asset, Timeframe.H4.value, adjustment.value)
+        cached = cache.get(key)
+        if isinstance(cached, dict) and fresh(cached, stamp):
+            usable, spark = load_intraday(cached)
+            if usable:
+                return spark, False
+        loaded = self._storage.read_closes(asset.asset_id, Timeframe.H4, adjustment)
+        if loaded.closes and loaded.currency != asset.currency.code:
+            raise InvalidRequest("bars must use the asset currency")
+        built = spark_line(
+            loaded.timestamps, loaded.closes, SparkRange.DAYS_5, Timeframe.H4
+        )
+        cache[key] = dump_intraday(stamp, built)
+        return built, True
 
     def get_asset(self, asset_id: str) -> AssetView:
         return self._view(self._asset(asset_id))
@@ -440,6 +534,12 @@ def _stored_adjustment(asset: Asset, timeframe: Timeframe) -> Adjustment:
     if timeframe is Timeframe.M5:
         return Adjustment.RAW
     return series_adjustment(asset.asset_type)
+
+
+def _blank_to_none(value: str | None) -> str | None:
+    if value is None or not value.strip():
+        return None
+    return value
 
 
 def _timeframe(value: str) -> Timeframe:

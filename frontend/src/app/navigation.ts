@@ -20,7 +20,15 @@ export const WORKSPACES: readonly { value: Workspace; label: string }[] = [
 
 export const sections: readonly NavSection[] = [
   { label: "Dashboard", path: "/", finvault: true, pages: [] },
-  { label: "Watchlist", path: "/watchlist", finvault: true, pages: [] },
+  {
+    label: "Watchlist",
+    path: "/watchlist",
+    finvault: true,
+    pages: [
+      { path: "/watchlist", label: "Watchlist", hint: "Alle Titel als Kacheln mit Kennzahlen" },
+      { path: "/watchlist/heatmap", label: "Heatmap", hint: "Alle Titel nach Performance" },
+    ],
+  },
   { label: "Chart", path: "/chart", finvault: true, pages: [] },
   {
     label: "Strategie-Builder",

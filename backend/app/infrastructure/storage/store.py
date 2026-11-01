@@ -25,6 +25,7 @@ from app.infrastructure.storage.mappings import SqliteSymbolMappingRepository
 from app.infrastructure.storage.optimizations import SqliteOptimizationRepository
 from app.infrastructure.storage.runs import SqliteRunRepository
 from app.infrastructure.storage.strategies import SqliteStrategyRepository
+from app.infrastructure.storage.taxonomy import apply_starter_taxonomy
 from app.infrastructure.storage.universe import apply_research_universe
 from app.infrastructure.storage.updates import SqliteSeriesUpdateRepository
 
@@ -147,6 +148,7 @@ def open_storage(root: Path) -> Storage:
         initialize(connection)
         storage = Storage(directory, connection)
         apply_research_universe(storage.assets)
+        apply_starter_taxonomy(storage.assets)
     except Exception:
         connection.close()
         raise

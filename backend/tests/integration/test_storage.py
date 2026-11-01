@@ -301,7 +301,7 @@ def test_version_1_database_gains_the_update_log(tmp_path) -> None:
     ).fetchone()
     connection.close()
 
-    assert version == 15
+    assert version == 16
     assert table is not None
     assert runs is not None
 
@@ -323,7 +323,7 @@ def test_version_2_database_gains_the_run_tables(tmp_path) -> None:
     ).fetchone()
     connection.close()
 
-    assert version == 15
+    assert version == 16
     assert table is not None
 
 
@@ -347,7 +347,7 @@ def test_version_3_database_gains_the_manual_accounts(tmp_path) -> None:
     ).fetchone()
     connection.close()
 
-    assert version == 15
+    assert version == 16
     assert cash[0] == "10000"
     assert rate[0] == "1"
 
@@ -369,7 +369,7 @@ def test_version_4_database_gains_the_alert_tables(tmp_path) -> None:
     ).fetchone()
     connection.close()
 
-    assert version == 15
+    assert version == 16
     assert table is not None
 
 
@@ -390,7 +390,7 @@ def test_version_5_database_gains_the_strategy_source(tmp_path) -> None:
     columns = {row[1] for row in connection.execute("PRAGMA table_info(backtest_runs)")}
     connection.close()
 
-    assert version == 15
+    assert version == 16
     assert "strategy_source" in columns
 
 
@@ -422,7 +422,7 @@ def test_version_6_database_gains_the_strategy_library(tmp_path) -> None:
     columns = {row[1] for row in connection.execute("PRAGMA table_info(backtest_runs)")}
     connection.close()
 
-    assert version == 15
+    assert version == 16
     assert {"strategies", "strategy_versions"} <= tables
     assert {"library_strategy_id", "library_version"} <= columns
 
@@ -455,7 +455,7 @@ def test_version_seven_database_gains_optimizer_tables(tmp_path) -> None:
     }
     connection.close()
 
-    assert version == 15
+    assert version == 16
     assert {"optimizer_jobs", "optimizer_candidates"} <= tables
 
 
@@ -488,7 +488,7 @@ def test_version_eight_database_gains_the_split_columns(tmp_path) -> None:
     }
     connection.close()
 
-    assert version == 15
+    assert version == 16
     assert {"oos_candidate", "oos_metrics", "oos_error"} <= columns
     assert {"validation_metrics", "validation_error"} <= candidate
 
@@ -520,7 +520,7 @@ def test_version_nine_database_gains_the_walk_forward_columns(tmp_path) -> None:
     }
     connection.close()
 
-    assert version == 15
+    assert version == 16
     assert {"walk_status", "walk_progress", "walk_result", "walk_error"} <= columns
 
 
@@ -552,7 +552,7 @@ def test_version_ten_database_gains_the_monte_carlo_columns(tmp_path) -> None:
     }
     connection.close()
 
-    assert version == 15
+    assert version == 16
     assert {"monte_candidate", "monte_result", "monte_error"} <= columns
 
 
@@ -585,7 +585,7 @@ def test_version_eleven_database_gains_the_edge_columns(tmp_path) -> None:
     }
     connection.close()
 
-    assert version == 15
+    assert version == 16
     assert {"edge_candidate", "edge_result", "edge_error"} <= columns
 
 
@@ -617,7 +617,7 @@ def test_version_twelve_database_gains_the_experiment_table(tmp_path) -> None:
     tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master")}
     connection.close()
 
-    assert version == 15
+    assert version == 16
     assert "experiments" in tables
 
 
@@ -650,7 +650,7 @@ def test_version_thirteen_database_gains_the_universe_flags(tmp_path) -> None:
     columns = {row[1] for row in connection.execute("PRAGMA table_info(assets)")}
     connection.close()
 
-    assert version == 15
+    assert version == 16
     assert {
         "research_enabled",
         "optimization_enabled",
@@ -670,13 +670,13 @@ def test_opening_storage_names_a_curated_asset_once(tmp_path) -> None:
         country=plain.country,
         exchange=plain.exchange,
     )
-    outside = _asset("SIE", "EUR")
+    outside = _asset("ZZZ", "EUR")
     with open_storage(tmp_path) as storage:
         storage.assets.insert(plain)
         storage.assets.insert(outside)
     with open_storage(tmp_path) as storage:
         named = storage.assets.get_by_symbol("AAPL")
-        kept = storage.assets.get_by_symbol("SIE")
+        kept = storage.assets.get_by_symbol("ZZZ")
         assert named is not None
         assert kept is not None
         storage.assets.update(custom)
@@ -689,7 +689,7 @@ def test_opening_storage_names_a_curated_asset_once(tmp_path) -> None:
     assert named.research_enabled is True
     assert named.optimization_enabled is True
     assert named.deep_intraday_enabled is False
-    assert kept.name == "SIE"
+    assert kept.name == "ZZZ"
     assert kept.research_enabled is False
     assert renamed.name == "Apple Inc."
     assert renamed.research_enabled is True
@@ -760,7 +760,7 @@ def test_version_fourteen_database_accepts_five_minute_updates(tmp_path) -> None
     version = connection.execute("PRAGMA user_version").fetchone()[0]
     connection.close()
 
-    assert version == 15
+    assert version == 16
     assert daily is not None and daily.bar_count == 10 and daily.source == "yfinance"
     assert minute is not None and minute.bar_count == 2
 

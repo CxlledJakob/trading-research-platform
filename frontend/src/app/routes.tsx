@@ -12,6 +12,7 @@ import { PortfolioPage } from "../features/portfolio/PortfolioPage";
 import { DataHealthPage } from "../features/settings/DataHealthPage";
 import { DataUpdatePage } from "../features/settings/DataUpdatePage";
 import { SettingsPage } from "../features/settings/SettingsPage";
+import { HeatmapPage } from "../features/watchlist/HeatmapPage";
 import { WatchlistPage } from "../features/watchlist/WatchlistPage";
 
 export type PageRoute = {
@@ -23,6 +24,7 @@ export type PageRoute = {
 export const pages: readonly PageRoute[] = [
   { path: "/", label: "Dashboard", Page: DashboardPage },
   { path: "/watchlist", label: "Watchlist", Page: WatchlistPage },
+  { path: "/watchlist/heatmap", label: "Heatmap", Page: HeatmapPage },
   { path: "/chart", label: "Chart", Page: ChartPage },
   { path: "/builder", label: "Strategie bearbeiten", Page: BuilderPage },
   { path: "/backtesting", label: "Backtest", Page: BacktestPage },

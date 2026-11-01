@@ -43,11 +43,15 @@ class StoredScan:
 
 @dataclass(frozen=True, slots=True)
 class StoredCloses:
-    """Close prices of one stored series, without the other bar fields."""
+    """Close prices of one stored series, without the other bar fields.
+
+    ``timestamps`` holds the UTC bar time of each close, in the same order.
+    """
 
     currency: str
     as_of: datetime | None
     closes: tuple[Decimal, ...]
+    timestamps: tuple[datetime, ...] = ()
 
 
 _PATH_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
@@ -244,7 +248,7 @@ class ParquetBarStore:
         timeframe: Timeframe,
         adjustment: Adjustment,
     ) -> StoredCloses:
-        """Return the close column and the timestamp of the last bar.
+        """Return the close and timestamp columns and the last bar time.
 
         A missing file is an empty series. The file is written in time order,
         so the last row is the latest bar.
@@ -280,13 +284,14 @@ class ParquetBarStore:
         currency = currencies[0].as_py()
         if not isinstance(currency, str) or not _column_equals(currencies, currency):
             raise StorageError("ohlc prices must share one currency")
-        timestamp = table.column("timestamp")[-1].as_py()
-        if not isinstance(timestamp, datetime):
+        moments = table.column("timestamp").to_pylist()
+        if not all(isinstance(moment, datetime) for moment in moments):
             raise StorageError("stored timestamp is invalid")
+        timestamps = tuple(to_utc(moment) for moment in moments)
         closes = tuple(
             Decimal(str(value)) for value in table.column("close").to_pylist()
         )
-        return StoredCloses(currency, to_utc(timestamp), closes)
+        return StoredCloses(currency, timestamps[-1], closes, timestamps)
 
 
 def _require_identity(

@@ -56,6 +56,7 @@ from app.api.dto import (
     SeriesHealthResponse,
     SettingsResponse,
     StrategyResponse,
+    TaxonomyRequest,
     TradeRequest,
     UpdateReportResponse,
     WatchlistResponse,
@@ -130,7 +131,7 @@ def create_app(storage: Storage, optimizer_workers: int | None = None) -> FastAP
     app.add_middleware(
         CORSMiddleware,
         allow_origins=list(_LOCAL_ORIGINS),
-        allow_methods=["GET", "POST"],
+        allow_methods=["GET", "POST", "PUT"],
         allow_headers=["*"],
     )
 
@@ -160,8 +161,19 @@ def _router() -> APIRouter:
         return HealthResponse(status="ok")
 
     @router.get("/watchlist", response_model=WatchlistResponse)
-    def get_watchlist(research: Research = Depends(_research)) -> WatchlistResponse:
-        return watchlist_response(research.watchlist())
+    def get_watchlist(
+        spark_range: str = Query(default="1m", alias="range"),
+        research: Research = Depends(_research),
+    ) -> WatchlistResponse:
+        return watchlist_response(spark_range, research.watchlist_board(spark_range))
+
+    @router.put("/assets/{asset_id}/taxonomy", response_model=AssetResponse)
+    def put_taxonomy(
+        asset_id: str,
+        body: TaxonomyRequest,
+        research: Research = Depends(_research),
+    ) -> AssetResponse:
+        return asset_response(research.update_taxonomy(asset_id, body.to_input()))
 
     @router.get("/assets", response_model=list[AssetResponse])
     def list_assets(
