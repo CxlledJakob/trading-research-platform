@@ -36,7 +36,9 @@ from app.application.research import (
     BarSeriesView,
     RunSummary,
     StoredRun,
+    ClauseInput,
     TaxonomyInput,
+    WatchView,
     WatchlistEntry,
 )
 from app.application.strategies import (
@@ -974,6 +976,61 @@ class CollectionMembershipRequest(BaseModel):
     collection_ids: list[str]
 
 
+class ClauseRequest(BaseModel):
+    """One filter row. ``link`` joins it to the row above and is ignored on the first."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    field: str
+    op: str
+    value: str
+    negated: bool = False
+    link: str = "and"
+
+    def to_input(self) -> ClauseInput:
+        return ClauseInput(self.field, self.op, self.value, self.negated, self.link)
+
+
+class ViewWriteRequest(BaseModel):
+    """A saved view: filter, grouping, and sparkline range."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str
+    grouping: str
+    range: str
+    clauses: list[ClauseRequest]
+
+
+class MatchRequest(BaseModel):
+    """A draft filter for one sparkline range."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    range: str
+    clauses: list[ClauseRequest]
+
+
+class ClauseResponse(BaseModel):
+    field: str
+    op: str
+    value: str
+    negated: bool
+    link: str
+
+
+class WatchViewResponse(BaseModel):
+    view_id: str
+    name: str
+    grouping: str
+    range: str
+    clauses: list[ClauseResponse]
+
+
+class MatchResponse(BaseModel):
+    asset_ids: list[str]
+
+
 class LabelMembershipResponse(BaseModel):
     label_ids: list[str]
 
@@ -1231,6 +1288,25 @@ def _watchlist_item(entry: WatchlistEntry) -> WatchlistItemResponse:
         spark=None if entry.spark is None else _spark(entry.spark),
         label_ids=list(entry.label_ids),
         collection_ids=list(entry.collection_ids),
+    )
+
+
+def watch_view_response(view: WatchView) -> WatchViewResponse:
+    return WatchViewResponse(
+        view_id=view.view_id,
+        name=view.name,
+        grouping=view.grouping,
+        range=view.range_key,
+        clauses=[
+            ClauseResponse(
+                field=clause.field.value,
+                op=clause.operator.value,
+                value=clause.value,
+                negated=clause.negated,
+                link=clause.link.value,
+            )
+            for clause in view.clauses
+        ],
     )
 
 

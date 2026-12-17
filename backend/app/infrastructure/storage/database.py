@@ -24,6 +24,7 @@ from app.infrastructure.storage.schema import (
     SPLIT_SQL,
     TAXONOMY_SQL,
     UNIVERSE_SQL,
+    VIEWS_SQL,
     WALK_SQL,
 )
 
@@ -75,6 +76,7 @@ _BLOCKS = (
     (15, MINUTE_SQL),
     (16, TAXONOMY_SQL),
     (17, MARKS_SQL),
+    (18, VIEWS_SQL),
 )
 
 

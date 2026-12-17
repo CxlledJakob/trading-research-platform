@@ -26,8 +26,14 @@ it("shows FinVault only the dashboard, the watchlist and the chart", () => {
     "/",
     "/watchlist",
     "/chart",
+    "/waage",
+    "/radar",
+    "/welle",
+    "/bahn",
   ]);
   expect(allowedIn("finvault", "/chart")).toBe(true);
+  expect(allowedIn("finvault", "/waage")).toBe(true);
+  expect(allowedIn("research", "/radar")).toBe(false);
   expect(allowedIn("finvault", "/watchlist/heatmap")).toBe(true);
   expect(allowedIn("finvault", "/backtesting")).toBe(false);
   expect(allowedIn("research", "/backtesting")).toBe(true);

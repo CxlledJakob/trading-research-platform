@@ -85,9 +85,19 @@ from app.domain.watchlist.marks import (
     mark_name,
     new_mark_id,
 )
+from app.domain.watchlist.query import (
+    Clause,
+    FilterField,
+    WatchFacts,
+    matches,
+    parse_clauses,
+)
+from app.infrastructure.storage.watch_views import StoredView
 from app.infrastructure.storage.errors import StorageError
 from app.infrastructure.storage.runs import RunSummary, StoredRun
 from app.infrastructure.storage.store import Storage
+
+_GROUPINGS = frozenset({"type", "exchange", "country", "sector"})
 
 _PRESETS = {
     "zero": zero_costs,
@@ -114,6 +124,28 @@ class WatchlistEntry:
     spark: Spark | None
     label_ids: tuple[str, ...] = ()
     collection_ids: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class ClauseInput:
+    """One filter row as the API received it."""
+
+    field: str
+    op: str
+    value: str
+    negated: bool
+    link: str
+
+
+@dataclass(frozen=True, slots=True)
+class WatchView:
+    """A saved filter plus the grouping and sparkline range it opens with."""
+
+    view_id: str
+    name: str
+    grouping: str
+    range_key: str
+    clauses: tuple[Clause, ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -320,6 +352,121 @@ class Research:
         )
         self._storage.marks.set_collections(asset.asset_id.value, chosen)
         return chosen
+
+    def views(self) -> tuple[WatchView, ...]:
+        return tuple(self._watch_view(view) for view in self._storage.views.views())
+
+    def get_view(self, view_id: str) -> WatchView:
+        stored = self._storage.views.get(view_id)
+        if stored is None:
+            raise NotFound("view does not exist")
+        return self._watch_view(stored)
+
+    def create_view(
+        self,
+        name: str,
+        grouping: str,
+        range_key: str,
+        clauses: list[ClauseInput],
+    ) -> WatchView:
+        """Save a filter with the grouping and range it should open."""
+        parsed = self._parsed_view(name, grouping, range_key, clauses)
+        view = StoredView(new_mark_id(), *parsed)
+        if self._storage.views.name_taken(view.name):
+            raise InvalidRequest("a view with this name already exists")
+        self._store_mark(lambda: self._storage.views.insert(view))
+        return self._watch_view(view)
+
+    def update_view(
+        self,
+        view_id: str,
+        name: str,
+        grouping: str,
+        range_key: str,
+        clauses: list[ClauseInput],
+    ) -> WatchView:
+        parsed = self._parsed_view(name, grouping, range_key, clauses)
+        view = StoredView(view_id, *parsed)
+        if self._storage.views.name_taken(view.name, view_id):
+            raise InvalidRequest("a view with this name already exists")
+        stored = self._store_mark(lambda: self._storage.views.replace(view))
+        if not stored:
+            raise NotFound("view does not exist")
+        return self._watch_view(view)
+
+    def delete_view(self, view_id: str) -> WatchView:
+        found = next((view for view in self.views() if view.view_id == view_id), None)
+        if found is None or not self._storage.views.delete(view_id):
+            raise NotFound("view does not exist")
+        return found
+
+    def match_watchlist(self, spark_range: str, clauses: list[ClauseInput]) -> tuple[str, ...]:
+        """Asset ids that pass the filter for one sparkline range."""
+        parsed = self._clauses(clauses)
+        return tuple(
+            entry.asset.asset_id.value
+            for entry in self.watchlist_board(spark_range)
+            if matches(self._facts(entry), parsed)
+        )
+
+    def _parsed_view(
+        self,
+        name: str,
+        grouping: str,
+        range_key: str,
+        clauses: list[ClauseInput],
+    ) -> tuple[str, str, str, tuple[Clause, ...]]:
+        if grouping not in _GROUPINGS:
+            raise InvalidRequest("unknown grouping")
+        try:
+            chosen = SparkRange.parse(range_key).value
+        except ValueError as exc:
+            raise InvalidRequest(str(exc)) from exc
+        return self._mark_name(name), grouping, chosen, self._clauses(clauses)
+
+    def _clauses(self, clauses: list[ClauseInput]) -> tuple[Clause, ...]:
+        raw = [
+            {
+                "field": clause.field,
+                "op": clause.op,
+                "value": clause.value,
+                "negated": clause.negated,
+                "link": clause.link,
+            }
+            for clause in clauses
+        ]
+        try:
+            parsed = parse_clauses(raw)
+        except ValueError as exc:
+            raise InvalidRequest(str(exc)) from exc
+        labels = {label.label_id for label in self.labels()}
+        collections = {item.collection_id for item in self.collections()}
+        for clause in parsed:
+            if clause.field is FilterField.USER_LABEL and clause.value not in labels:
+                raise InvalidRequest("unknown label")
+            if clause.field is FilterField.COLLECTION and clause.value not in collections:
+                raise InvalidRequest("unknown collection")
+        return parsed
+
+    def _facts(self, entry: WatchlistEntry) -> WatchFacts:
+        asset = entry.asset
+        return WatchFacts(
+            asset_type=asset.asset_type.value,
+            exchange=asset.exchange or "",
+            country=asset.country or "",
+            sector=asset.sector or "",
+            industry=asset.industry or "",
+            label_ids=frozenset(entry.label_ids),
+            auto_labels=frozenset(label.value for label in entry.insights.labels),
+            collection_ids=frozenset(entry.collection_ids),
+            rsi=entry.item.rsi,
+            change=None if entry.spark is None else entry.spark.change,
+        )
+
+    def _watch_view(self, view: StoredView) -> WatchView:
+        return WatchView(
+            view.view_id, view.name, view.grouping, view.range_key, view.clauses
+        )
 
     def _mark_name(self, name: str) -> str:
         try:

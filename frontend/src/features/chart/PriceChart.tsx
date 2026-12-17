@@ -14,12 +14,15 @@ import { CHART_DOWN, CHART_UP, SERIES, chartChrome } from "../../design/palette"
 import { useTheme } from "../../design/theme";
 import type { Timeframe } from "../../services/market";
 import type { ChartMarker, ChartModel, PriceLine } from "./chartData";
+import { scriptLines, type ChartScript } from "./overlay";
+import { ScriptPrimitive } from "./overlayView";
 
 type PriceChartProps = {
   model: ChartModel;
   timeframe: Timeframe;
   markers?: ChartMarker[];
   priceLines?: PriceLine[];
+  script?: ChartScript | null;
 };
 
 const NO_MARKERS: ChartMarker[] = [];
@@ -30,6 +33,7 @@ export function PriceChart({
   timeframe,
   markers = NO_MARKERS,
   priceLines = NO_LINES,
+  script = null,
 }: PriceChartProps) {
   const container = useRef<HTMLDivElement>(null);
   const { theme } = useTheme();
@@ -87,23 +91,33 @@ export function PriceChart({
     macdSignal.setData(model.macdSignal);
     histogram.setData(model.macdHistogram);
     createSeriesMarkers(candles, markers);
-    for (const priceLine of priceLines) {
+    const lines = script ? scriptLines(script) : priceLines;
+    for (const priceLine of lines) {
       candles.createPriceLine({
         price: priceLine.price,
         color: priceLine.color,
         lineWidth: 1,
-        lineStyle: LineStyle.Dashed,
+        lineStyle: script ? LineStyle.Solid : LineStyle.Dashed,
         axisLabelVisible: true,
         title: priceLine.title,
       });
+    }
+    const primitive = script ? new ScriptPrimitive(script, model.candles, timeframe) : null;
+    if (primitive) {
+      candles.attachPrimitive(primitive);
     }
     const panes = chart.panes();
     panes[0]?.setStretchFactor(3);
     panes[1]?.setStretchFactor(1);
     panes[2]?.setStretchFactor(1);
     chart.timeScale().fitContent();
-    return () => chart.remove();
-  }, [model, timeframe, markers, priceLines, theme]);
+    return () => {
+      if (primitive) {
+        candles.detachPrimitive(primitive);
+      }
+      chart.remove();
+    };
+  }, [model, timeframe, markers, priceLines, script, theme]);
 
   return <div ref={container} className="price-chart" role="img" aria-label="Kurschart" />;
 }

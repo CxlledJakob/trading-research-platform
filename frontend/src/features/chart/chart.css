@@ -39,6 +39,23 @@
   border-radius: 2px;
 }
 
+.chart-script {
+  margin-bottom: 14px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.chart-script-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: end;
+}
+
+.chart-script-actions button {
+  height: 36px;
+}
+
 .price-chart {
   height: 680px;
   width: 100%;

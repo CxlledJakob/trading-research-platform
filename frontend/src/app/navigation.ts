@@ -10,6 +10,8 @@ export type NavSection = {
   label: string;
   path: string;
   finvault: boolean;
+  /** Visible in FinVault and hidden while the research workspace is open. */
+  vaultOnly?: boolean;
   pages: readonly NavPage[];
 };
 
@@ -30,6 +32,34 @@ export const sections: readonly NavSection[] = [
     ],
   },
   { label: "Chart", path: "/chart", finvault: true, pages: [] },
+  {
+    label: "Waage",
+    path: "/waage",
+    finvault: true,
+    vaultOnly: true,
+    pages: [],
+  },
+  {
+    label: "Radar",
+    path: "/radar",
+    finvault: true,
+    vaultOnly: true,
+    pages: [],
+  },
+  {
+    label: "Welle",
+    path: "/welle",
+    finvault: true,
+    vaultOnly: true,
+    pages: [],
+  },
+  {
+    label: "Bahn",
+    path: "/bahn",
+    finvault: true,
+    vaultOnly: true,
+    pages: [],
+  },
   {
     label: "Strategie-Builder",
     path: "/builder",
@@ -68,7 +98,9 @@ export const sections: readonly NavSection[] = [
 ];
 
 export function sectionsFor(workspace: Workspace): NavSection[] {
-  return sections.filter((section) => workspace === "research" || section.finvault);
+  return sections.filter((section) =>
+    workspace === "finvault" ? section.finvault : !section.vaultOnly,
+  );
 }
 
 export function sectionOf(pathname: string): NavSection | undefined {

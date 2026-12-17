@@ -15,6 +15,7 @@ import {
   type Timeframe,
 } from "../../services/market";
 import { buildChartModel, chartTimeframes, chosenAsset, type ChartModel } from "./chartData";
+import { exampleFor, parseChartScript, sketchFromScript, type ChartScript } from "./overlay";
 import { PriceChart } from "./PriceChart";
 import "./chart.css";
 
@@ -35,6 +36,9 @@ export function ChartPage() {
   const [file, setFile] = useState<File | null>(null);
   const [importing, setImporting] = useState(false);
   const [reload, setReload] = useState(0);
+  const [uploaded, setUploaded] = useState<ChartScript | null>(null);
+  const [scriptHidden, setScriptHidden] = useState(false);
+  const [scriptError, setScriptError] = useState("");
   const selected = assets.find((asset) => asset.asset_id === assetId);
   const deep = selected?.deep_intraday_enabled === true;
 
@@ -65,6 +69,14 @@ export function ChartPage() {
       rememberChart({ assetId: selected.asset_id, label: `${selected.symbol} · ${selected.name}` });
     }
   }, [selected]);
+
+  useEffect(() => {
+    setUploaded(null);
+    setScriptHidden(false);
+    setScriptError("");
+  }, [assetId]);
+
+  const script = scriptHidden ? null : (uploaded ?? exampleFor(selected?.symbol ?? ""));
 
   useEffect(() => {
     if (!deep) {
@@ -134,6 +146,44 @@ export function ChartPage() {
       setImporting(false);
     }
   }
+
+  function openExample(symbol: "AMD" | "AMZN") {
+    const asset = assets.find((item) => item.symbol === symbol);
+    setScriptHidden(false);
+    setScriptError("");
+    if (asset) {
+      setUploaded(null);
+      if (asset.asset_id !== assetId) {
+        setSearchParams({ asset: asset.asset_id }, { replace: true });
+      }
+      return;
+    }
+    setUploaded(exampleFor(symbol));
+  }
+
+  async function onScriptFile(next: File) {
+    try {
+      const parsed = parseChartScript(JSON.parse(await next.text()));
+      setUploaded(parsed);
+      setScriptHidden(false);
+      setScriptError(
+        selected && parsed.ticker !== selected.symbol
+          ? `Skript ist ${parsed.ticker}. Der Chart zeigt ${selected.symbol}.`
+          : "",
+      );
+    } catch (error: unknown) {
+      setScriptError(
+        error instanceof SyntaxError
+          ? "Das Skript ist kein gültiges JSON."
+          : error instanceof Error
+            ? error.message
+            : "Das Skript lässt sich nicht lesen.",
+      );
+    }
+  }
+
+  const sketch = model === null && script ? sketchFromScript(script) : null;
+  const shown = model ?? sketch;
 
   return (
     <section className="page chart-page">
@@ -223,6 +273,46 @@ export function ChartPage() {
           {notice ? <p className="chart-message">{notice}</p> : null}
         </Panel>
         <Panel>
+          <div className="chart-script">
+            <div className="chart-script-actions">
+              <label>
+                JSON
+                <input
+                  type="file"
+                  accept="application/json,.json"
+                  onChange={(event) => {
+                    const next = event.target.files?.[0];
+                    event.target.value = "";
+                    if (next) {
+                      void onScriptFile(next);
+                    }
+                  }}
+                />
+              </label>
+              <button type="button" onClick={() => openExample("AMD")}>
+                AMD
+              </button>
+              <button type="button" onClick={() => openExample("AMZN")}>
+                Amazon
+              </button>
+              {script ? (
+                <button type="button" onClick={() => setScriptHidden(true)}>
+                  Ausblenden
+                </button>
+              ) : null}
+            </div>
+            <p className="chart-note">
+              {script
+                ? `${script.analyst} · ${script.ticker} ${script.timeframe} · ${script.points.length} Wellenpunkte, ${script.drawings.length} Zeichnungen.`
+                : "Ein JSON im Standard finvault.chart-template/0.1 legt Wellen, Linien, Zonen und Fibonacci über den Chart."}
+            </p>
+            {scriptError ? <p className="chart-message">{scriptError}</p> : null}
+            {sketch ? (
+              <p className="chart-note">
+                Keine Kerzen geladen. Die Zeichnung liegt auf einer Skizze der Preisskala.
+              </p>
+            ) : null}
+          </div>
           <ul className="chart-legend">
             <li>
               <span className="swatch" style={{ background: SERIES.blue }} /> SMA 50
@@ -236,7 +326,9 @@ export function ChartPage() {
             <li>RSI und MACD liegen unter dem Kurs.</li>
           </ul>
           {message ? <p className="chart-message">{message}</p> : null}
-          {model ? <PriceChart model={model} timeframe={timeframe} /> : null}
+          {shown ? (
+            <PriceChart model={shown} timeframe={model ? timeframe : "1day"} script={script} />
+          ) : null}
         </Panel>
       </div>
     </section>

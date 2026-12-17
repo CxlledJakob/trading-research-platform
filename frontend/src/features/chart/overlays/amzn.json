@@ -1,0 +1,141 @@
+{
+  "schema": "finvault.chart-template/0.1",
+  "id": "the-long-investor-amzn-2026-11-01-1w",
+  "analyst": "The Long Investor",
+  "ticker": "AMZN",
+  "timeframe": "1W",
+  "published_at": "2026-11-01T16:13:00Z",
+  "points": [
+    {
+      "id": "b",
+      "label": "(B)",
+      "price": 146.57,
+      "attach": "pivot",
+      "side": "high",
+      "when": { "status": "hint", "hint": "2022-08-16", "bar_time": null }
+    },
+    {
+      "id": "c",
+      "label": "(C)",
+      "price": 81.43,
+      "attach": "pivot",
+      "side": "low",
+      "when": { "status": "hint", "hint": "2023-01-06", "bar_time": null }
+    },
+    {
+      "id": "iv-major",
+      "label": "(IV)",
+      "price": 81.43,
+      "attach": "pivot",
+      "side": "low",
+      "when": { "status": "hint", "hint": "2023-01-06", "bar_time": null }
+    },
+    {
+      "id": "i",
+      "label": "(I)",
+      "price": 201.2,
+      "attach": "pivot",
+      "side": "high",
+      "when": { "status": "hint", "hint": "2024-07-08", "bar_time": null }
+    },
+    {
+      "id": "ii",
+      "label": "(II)",
+      "price": 151.61,
+      "attach": "pivot",
+      "side": "low",
+      "when": { "status": "hint", "hint": "2024-08-05", "bar_time": null }
+    },
+    {
+      "id": "iv",
+      "label": "(iv)",
+      "price": 196,
+      "attach": "pivot",
+      "side": "low",
+      "when": { "status": "hint", "hint": "2026-02-17", "bar_time": null }
+    },
+    {
+      "id": "iii",
+      "label": "(III)",
+      "price": 287.2,
+      "attach": "pivot",
+      "side": "high",
+      "when": { "status": "hint", "hint": "2026-08-03", "bar_time": null }
+    },
+    {
+      "id": "v",
+      "label": "(V)",
+      "price": 290.42,
+      "attach": "target",
+      "side": null,
+      "when": { "status": "open", "hint": null, "bar_time": null }
+    }
+  ],
+  "drawings": [
+    {
+      "type": "hline",
+      "role": "support",
+      "price": 188.93,
+      "extend": "right",
+      "label": "188.93"
+    },
+    {
+      "type": "hline",
+      "role": "invalidation",
+      "price": 81.5,
+      "extend": "right",
+      "label": "1929 STYLE ABC"
+    },
+    {
+      "type": "fib",
+      "kind": "extension",
+      "extend": "right",
+      "levels": [
+        { "ratio": 1.618, "price": 260.28 },
+        { "ratio": 2.618, "price": 290.42 },
+        { "ratio": 3.618, "price": 355.39 }
+      ]
+    },
+    {
+      "type": "fib",
+      "kind": "retracement",
+      "extend": "right",
+      "levels": [
+        { "ratio": 0.786, "price": 97.75 },
+        { "ratio": 0.5, "price": 116.08 },
+        { "ratio": 0.5, "price": 192.32 }
+      ]
+    },
+    {
+      "type": "fib",
+      "kind": "retracement",
+      "extend": "right",
+      "levels": [
+        { "ratio": 0.382, "price": 180.82 },
+        { "ratio": 0.5, "price": 148.17 },
+        { "ratio": 0.618, "price": 115.52 }
+      ]
+    },
+    {
+      "type": "zone",
+      "role": "buy",
+      "high": 180.82,
+      "low": 115.52,
+      "label": "BUY ZONE"
+    },
+    {
+      "type": "trendline",
+      "role": "bull-case",
+      "label": "BULL CASE",
+      "from": { "price": 196, "when": "2026-02-17" },
+      "to": { "price": 310, "when": "2027-06-01" }
+    },
+    {
+      "type": "trendline",
+      "role": "bear-case",
+      "label": "BEAR CASE",
+      "from": { "price": 161.38, "when": "2025-04-07" },
+      "to": { "price": 245, "when": "2027-01-04" }
+    }
+  ]
+}

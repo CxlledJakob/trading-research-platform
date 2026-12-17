@@ -1,6 +1,6 @@
 """SQLite schema for asset master data, provider mappings, and update state."""
 
-SCHEMA_VERSION = 17
+SCHEMA_VERSION = 18
 
 SCHEMA_SQL = """
 CREATE TABLE assets (
@@ -342,6 +342,33 @@ CREATE TABLE watch_collection_assets (
 
 CREATE UNIQUE INDEX watch_labels_name ON watch_labels(name COLLATE NOCASE);
 CREATE UNIQUE INDEX watch_collections_name ON watch_collections(name COLLATE NOCASE);
+"""
+
+VIEWS_SQL = """
+CREATE TABLE watch_views (
+    view_id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    grouping TEXT NOT NULL CHECK (
+        grouping IN ('type', 'exchange', 'country', 'sector')
+    ),
+    range_key TEXT NOT NULL CHECK (
+        range_key IN ('5d', '1m', '3m', '6m', '1y', '3y')
+    ),
+    position INTEGER NOT NULL CHECK (position >= 0)
+);
+
+CREATE UNIQUE INDEX watch_views_name ON watch_views(name COLLATE NOCASE);
+
+CREATE TABLE watch_view_clauses (
+    view_id TEXT NOT NULL REFERENCES watch_views(view_id) ON DELETE CASCADE,
+    position INTEGER NOT NULL CHECK (position >= 0),
+    field TEXT NOT NULL,
+    operator TEXT NOT NULL,
+    value TEXT NOT NULL,
+    negated INTEGER NOT NULL CHECK (negated IN (0, 1)),
+    link TEXT NOT NULL CHECK (link IN ('and', 'or')),
+    PRIMARY KEY (view_id, position)
+);
 """
 
 ALERTS_SQL = """

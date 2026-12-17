@@ -1,0 +1,13 @@
+{
+  "plugins": {
+    "juliusbrussee-caveman/caveman": {
+      "enabled": true
+    },
+    "ayghri-i-have-adhd/i-have-adhd": {
+      "enabled": true
+    },
+    "dietrichgebert-ponytail/ponytail": {
+      "enabled": true
+    }
+  }
+}
