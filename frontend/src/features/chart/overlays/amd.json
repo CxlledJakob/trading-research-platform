@@ -1,0 +1,166 @@
+{
+  "schema": "finvault.chart-template/0.1",
+  "id": "the-long-investor-amd-2026-11-04-1d",
+  "analyst": "The Long Investor",
+  "ticker": "AMD",
+  "timeframe": "1D",
+  "published_at": "2026-11-04T10:34:00Z",
+  "points": [
+    {
+      "id": "iii-early",
+      "label": "(3)",
+      "price": 186.65,
+      "attach": "pivot",
+      "side": "high",
+      "when": { "status": "hint", "hint": "2025-08-13", "bar_time": null }
+    },
+    {
+      "id": "iv-early",
+      "label": "(4)",
+      "price": 149.22,
+      "attach": "pivot",
+      "side": "low",
+      "when": { "status": "hint", "hint": "2025-09-08", "bar_time": null }
+    },
+    {
+      "id": "v-early",
+      "label": "(5)",
+      "price": 267.08,
+      "attach": "pivot",
+      "side": "high",
+      "when": { "status": "hint", "hint": "2025-10-29", "bar_time": null }
+    },
+    {
+      "id": "i",
+      "label": "(1)",
+      "price": 267.08,
+      "attach": "pivot",
+      "side": "high",
+      "when": { "status": "hint", "hint": "2025-10-29", "bar_time": null }
+    },
+    {
+      "id": "a",
+      "label": "(A)",
+      "price": 194.28,
+      "attach": "pivot",
+      "side": "low",
+      "when": { "status": "hint", "hint": "2025-11-25", "bar_time": null }
+    },
+    {
+      "id": "b",
+      "label": "(B)",
+      "price": 266.96,
+      "attach": "pivot",
+      "side": "high",
+      "when": { "status": "hint", "hint": "2026-01-23", "bar_time": null }
+    },
+    {
+      "id": "c",
+      "label": "(C)",
+      "price": 188.22,
+      "attach": "pivot",
+      "side": "low",
+      "when": { "status": "hint", "hint": "2026-03-03", "bar_time": null }
+    },
+    {
+      "id": "ii",
+      "label": "(2)",
+      "price": 188.22,
+      "attach": "pivot",
+      "side": "low",
+      "when": { "status": "hint", "hint": "2026-03-03", "bar_time": null }
+    },
+    {
+      "id": "iii",
+      "label": "(3)",
+      "price": 584.73,
+      "attach": "pivot",
+      "side": "high",
+      "when": { "status": "hint", "hint": "2026-06-30", "bar_time": null }
+    },
+    {
+      "id": "iv",
+      "label": "(4)",
+      "price": 424.03,
+      "attach": "pivot",
+      "side": "low",
+      "when": { "status": "hint", "hint": "2026-07-29", "bar_time": null }
+    },
+    {
+      "id": "v",
+      "label": "(5)",
+      "price": 658.52,
+      "attach": "pivot",
+      "side": "high",
+      "when": { "status": "hint", "hint": "2026-10-06", "bar_time": null }
+    }
+  ],
+  "drawings": [
+    {
+      "type": "hline",
+      "role": "bull-case",
+      "price": 567.87,
+      "from_point": "iii",
+      "extend": "right",
+      "label": "BULL CASE"
+    },
+    {
+      "type": "hline",
+      "role": "bear-case",
+      "price": 428.13,
+      "extend": "right",
+      "label": "BEAR CASE"
+    },
+    {
+      "type": "fib",
+      "kind": "extension",
+      "extend": "right",
+      "levels": [
+        { "ratio": 0.382, "price": 194.5 },
+        { "ratio": 0.382, "price": 432.66 },
+        { "ratio": 1.618, "price": 495.76 },
+        { "ratio": 2, "price": 567.87 },
+        { "ratio": 2.618, "price": 684.77 }
+      ]
+    },
+    {
+      "type": "fib",
+      "kind": "retracement",
+      "extend": "right",
+      "levels": [
+        { "ratio": 0.5, "price": 561.88 },
+        { "ratio": 0.618, "price": 584.7 }
+      ]
+    },
+    {
+      "type": "fib",
+      "kind": "retracement",
+      "role": "bear-case",
+      "extend": "right",
+      "levels": [
+        { "ratio": 0.382, "price": 428.13 },
+        { "ratio": 0.5, "price": 356.96 },
+        { "ratio": 0.618, "price": 285.8 }
+      ]
+    },
+    {
+      "type": "zone",
+      "role": "buy",
+      "high": 428.13,
+      "low": 285.8,
+      "label": "BUY ZONE"
+    },
+    {
+      "type": "trendline",
+      "role": "support",
+      "from": { "price": 188.22, "when": "2026-03-03" },
+      "to": { "price": 470, "when": "2027-06-01" }
+    },
+    {
+      "type": "trendline",
+      "role": "resistance",
+      "from": { "price": 658.52, "when": "2026-10-06" },
+      "to": { "price": 500, "when": "2026-12-01" }
+    }
+  ]
+}
